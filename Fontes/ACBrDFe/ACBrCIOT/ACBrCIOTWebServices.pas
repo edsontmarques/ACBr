@@ -158,7 +158,6 @@ uses
   ACBrUtil.FilesIO,
   ACBrUtil.XMLHTML,
   ACBrCIOT,
-  pcnGerador,
   pcnLeitor;
 
 { TCIOTWebService }
@@ -510,6 +509,12 @@ begin
               FPArqResp := 'res-InserirContratoFrete';
             end;
 
+          opAdicionarTacAgregado:
+            begin
+              FPArqEnv  := 'ped-InsertTacFreightContract';
+              FPArqResp := 'res-InsertTacFreightContract';
+            end;
+
           opObterCodigoIOT:
             begin
               FPArqEnv  := 'ped-FindFreightContract';
@@ -532,6 +537,12 @@ begin
             begin
               FPArqEnv  := 'ped-CloseFreightContract';
               FPArqResp := 'res-CloseFreightContract';
+            end;
+
+          opEncerrarTacAgregado:
+            begin
+              FPArqEnv  := 'ped-CloseTACFreightContract';
+              FPArqResp := 'res-CloseTACFreightContract';
             end;
 
           opIncluirRota:
@@ -611,13 +622,21 @@ begin
               FPArqEnv  := 'ped-PayParcel';
               FPArqResp := 'res-PayParcel';
             end;
+
+          opConsultarFreteMinimo:
+            begin
+              FPArqEnv  := 'ped-FindMinimumFreight';
+              FPArqResp := 'res-FindMinimumFreight';
+            end;
         else
           FPArqEnv  := 'ped-';
           FPArqResp := 'res-';
         end;
       end;
   else //ieFrete
-    URL_WSDL := 'http://schemas.ipc.adm.br/efrete/pefV2/';
+    FPMimeType := 'text/xml; charset=utf-8';
+    FPSoapVersion := 'soap';
+
     FPSoapEnvelopeAtributtes := 'xmlns:' + FPSoapVersion + '="http://schemas.xmlsoap.org/soap/envelope/" ';
 
     case FContratos.Items[0].CIOT.Integradora.Operacao of
@@ -799,7 +818,8 @@ begin
           Acao      := 'AdicionarViagem';
 
           FPSoapEnvelopeAtributtes := FPSoapEnvelopeAtributtes +
-                ' xmlns:adic="http://schemas.ipc.adm.br/efrete/pefV2/' + Acao + '"';
+                ' xmlns:adic="http://schemas.ipc.adm.br/efrete/pefV2/' + Acao + '"' +
+                ' xmlns:obj2="http://schemas.ipc.adm.br/efrete/pef/objects"';
         end;
 
       opAdicionarPagamento:
@@ -809,7 +829,8 @@ begin
           Acao      := 'AdicionarPagamento';
 
           FPSoapEnvelopeAtributtes := FPSoapEnvelopeAtributtes +
-                ' xmlns:adic="http://schemas.ipc.adm.br/efrete/pefV2/' + Acao + '"';
+                ' xmlns:adic="http://schemas.ipc.adm.br/efrete/pefV2/' + Acao + '"' +
+                ' xmlns:obj2="http://schemas.ipc.adm.br/efrete/pef/objects"';
         end;
 
       opCancelarPagamento:

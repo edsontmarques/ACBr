@@ -108,6 +108,7 @@ type
     FIncorporarBackgroundPdf: Boolean;
     FOtimizaImpressaoPdf: Boolean;
     FThreadSafe: Boolean;
+    FExibeEAN: Boolean;
 
     procedure frxReportBeforePrint(Sender: TfrxReportComponent);
     procedure frxReportPreview(Sender: TObject);
@@ -151,6 +152,7 @@ type
     property FastFile: String read FFastFile write FFastFile;
     property FastFileEvento: String read FFastFileEvento write FFastFileEvento;
     property FastFileInutilizacao: String read FFastFileInutilizacao write FFastFileInutilizacao;
+    property ExibeEAN: Boolean read FExibeEAN write FExibeEAN default False;
 
     property PrintMode: TfrxPrintMode read FPrintMode write FPrintMode default pmDefault;
     property PrintOnSheet: Integer read FPrintOnSheet write FPrintOnSheet default 0;
@@ -202,6 +204,7 @@ begin
 
   FThreadSafe := False;
   FFastFile := '';
+  FExibeEAN := False;
   FExibeCaptionButton := False;
   FZoomModePadrao := ZMDEFAULT;
   {$IFNDEF FMX}
@@ -419,11 +422,16 @@ begin
         FieldDefs.Add('ValorDescontos'  , ftString, 18);
         FieldDefs.Add('xPed'            , ftString, 15);
         FieldDefs.Add('nItemPed'        , ftString, 6);
-        
+
         FieldDefs.Add('VTribChave' , ftString, 30);
         FieldDefs.Add('VTribFed'   , ftFloat);
         FieldDefs.Add('VTribEst'   , ftFloat);
-        FieldDefs.Add('VTribMun'   , ftFloat);
+	    FieldDefs.Add('VTribMun', ftFloat);
+
+        FieldDefs.Add('vSegVisivel', ftBoolean);
+        FieldDefs.Add('vOutroVisivel', ftBoolean);
+        FieldDefs.Add('vFreteVisivel', ftBoolean);
+        FieldDefs.Add('ValorDescontosVisivel', ftBoolean);
 
         // NT 2026.010 - DANFE Reforma Tributária
         FieldDefs.Add('vBCIPI'     , ftString, 18);
@@ -438,6 +446,7 @@ begin
         FieldDefs.Add('vBCIS'      , ftString, 18);
         FieldDefs.Add('pIS'        , ftString, 18);
         FieldDefs.Add('vIS'        , ftString, 18);
+        FieldDefs.Add('DescricaoProdutoRTC', ftString, 10000);
 
         CreateDataSet;
      end;
@@ -573,6 +582,10 @@ begin
         FieldDefs.Add('VTribFed'   , ftFloat);
         FieldDefs.Add('VTribEst'   , ftFloat);
         FieldDefs.Add('VTribMun'   , ftFloat);
+
+        FieldDefs.Add('vSegVisivel', ftBoolean);
+        FieldDefs.Add('vOutroVisivel', ftBoolean);
+        FieldDefs.Add('vFreteVisivel', ftBoolean);
 
         // NT 2026.010 - DANFE Reforma Tributária
         FieldDefs.Add('vICMSUFDest'    , ftFloat);
@@ -1021,6 +1034,10 @@ begin
       FieldByName('vIBS').AsCurrency    := FNFe.Total.IBSCBSTot.gIBS.vIBS;
       FieldByName('vIS').AsCurrency     := FNFe.Total.ISTot.vIS;
 
+      FieldByName('vSegVisivel').AsBoolean := (FieldByName('vSeg').AsFloat > 0);
+      FieldByName('vOutroVisivel').AsBoolean := (FieldByName('vOutro').AsFloat > 0);
+      FieldByName('vFreteVisivel').AsBoolean := (FieldByName('vFrete').AsFloat > 0);
+
       // NT 2026.010 - DANFE Reforma Tributária
       FieldByName('vICMSUFDest').AsFloat    := vICMSUFDest;
       FieldByName('vFCPUFDest').AsFloat     := vFCPUFDest;
@@ -1063,6 +1080,7 @@ end;
 procedure TACBrNFeFRClass.CarregaDadosProdutos;
 var
   inItem : Integer;
+  LDescricao, LEAN: String;
 
   // NT 2026.010 - item 4.3: quando o grupo gRed for informado (redução de alíquota
   // ou compra governamental), imprime a alíquota efetiva (pAliqEfet)
@@ -1193,9 +1211,19 @@ begin
         *)
         FieldByName('ValorAcrescimos').AsString   := FormatFloatBr( Prod.vOutro + Prod.vFrete + Prod.vSeg, ',0.00');
         FieldByName('xPed').AsString              := Prod.xPed;
-        FieldByName('nItemPed').AsString          := Prod.nItemPed;
+		FieldByName('nItemPed').AsString := Prod.nItemPed;
+
+        FieldByName('vSegVisivel').AsBoolean := (Prod.vSeg > 0);
+        FieldByName('vOutroVisivel').AsBoolean := (Prod.vOutro > 0);
+        FieldByName('vFreteVisivel').AsBoolean := (Prod.vFrete > 0);
+        FieldByName('ValorDescontosVisivel').AsBoolean := (FDANFEClassOwner.CalcularValorDescontoItem(FNFe, inItem) > 0);
 
         // NT 2026.010 - DANFE Reforma Tributária
+        LDescricao := FDANFEClassOwner.ManterXProd(FNFe, inItem);
+        LEAN := Trim(Prod.cEAN);
+        if FExibeEAN and (LEAN <> '') and (LEAN <> 'SEM GTIN') then
+          LDescricao := LEAN + ' - ' + LDescricao;
+        FieldByName('DescricaoProdutoRTC').AsString := FDANFEClassOwner.ManterCodigoXProd(Prod.cProd, LDescricao);
         FieldByName('vBCIPI').AsString     := FormatFloatBr( Imposto.IPI.vBC, ',0.00');
         FieldByName('cClassTrib').AsString := Imposto.IBSCBS.cClassTrib;
         with Imposto.IBSCBS.gIBSCBS do
@@ -1718,7 +1746,7 @@ var
     LMensagem := cdsParametros.FieldByName('Mensagem0').AsString;
     if LMensagem <> '' then
       LMensagem := LMensagem + sLineBreak;
-      
+
     LMensagem := LMensagem + ACBrStr( AMensagem );
     cdsParametros.FieldByName('Mensagem0').AsString := Trim( LMensagem );
   end;

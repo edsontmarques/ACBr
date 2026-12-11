@@ -61,6 +61,7 @@ type
     FLogo: TMemoryStream;
     FInicializado: Boolean;
     FMensagemRodape: String;
+    FExibeEAN: Boolean;
     FPaisagem: Boolean;
     FAlturaLinha: Double;
     FAlturaTitulo: Double;
@@ -87,6 +88,7 @@ type
     property RTC: TACBrNFeDANFeRTC read FRTC;
     property Logo: TMemoryStream read FLogo;
     property MensagemRodape: String read FMensagemRodape write FMensagemRodape;
+    property ExibeEAN: Boolean read FExibeEAN write FExibeEAN;
     property Paisagem: Boolean read FPaisagem;
     property AlturaLinha: Double read FAlturaLinha;
     property AlturaTitulo: Double read FAlturaTitulo;
@@ -107,7 +109,8 @@ uses
   ACBrValidador,
   ACBrUtil.Base,
   ACBrUtil.Strings,
-  ACBrUtil.DateTime;
+  ACBrUtil.DateTime,
+  ACBrNFe.Conversao;
 
 const
   cAlturaCanhoto = 17;
@@ -201,6 +204,20 @@ type
   { TBlocoFaturaRTC }
 
   TBlocoFaturaRTC = class(TBlocoRTC)
+  private
+    FLinhas: Integer;
+    FExibeFat: Boolean;
+    FExibeDup: Boolean;
+  protected
+    procedure OnInit(Args: TFPDFBandInitArgs); override;
+    procedure OnDraw(Args: TFPDFBandDrawArgs); override;
+  public
+    constructor Create(AReport: TNFeDANFeFPDFRTC); reintroduce;
+  end;
+
+  { TBlocoPagamentoRTC }
+
+  TBlocoPagamentoRTC = class(TBlocoRTC)
   private
     FLinhas: Integer;
   protected
@@ -961,30 +978,46 @@ procedure TBlocoFaturaRTC.OnInit(Args: TFPDFBandInitArgs);
 var
   LQuantidade: Integer;
 begin
-  Visible := Report.RTC.ExibeFatura and Report.DANFEClassOwner.ExibeCampoFatura and
-    Report.DANFEClassOwner.ExibeCampoDuplicata;
+  FExibeFat := NaoEstaVazio(NFe.Cobr.Fat.nFat) and Report.DANFEClassOwner.ExibeCampoFatura;
+  FExibeDup := Report.RTC.ExibeFatura and Report.DANFEClassOwner.ExibeCampoDuplicata;
+  Visible := FExibeFat or FExibeDup;
   if not Visible then
     Exit;
 
-  LQuantidade := NFe.Cobr.Dup.Count;
+  LQuantidade := 0;
+  if FExibeDup then
+    LQuantidade := NFe.Cobr.Dup.Count;
   FLinhas := LQuantidade div cDuplicatasPorLinha;
   if (LQuantidade mod cDuplicatasPorLinha) > 0 then
     Inc(FLinhas);
   FLinhas := Min(FLinhas, cMaxLinhasFatura);
 
   Height := 1 + Report.AlturaTitulo + (FLinhas * Report.AlturaLinha);
+  if FExibeFat then
+    Height := Height + Report.AlturaLinha;
 end;
 
 procedure TBlocoFaturaRTC.OnDraw(Args: TFPDFBandDrawArgs);
 var
   LPDF: IFPDF;
   I, LQuantidade: Integer;
-  LX, LY, LWGrupo: Double;
+  LX, LY, LYDup, LWGrupo: Double;
   LDup: TDupCollectionItem;
 begin
   LPDF := Args.PDF;
 
   Titulo(LPDF, 0, 1, Width, 'FATURA / DUPLICATAS');
+
+  LYDup := 1 + Report.AlturaTitulo;
+  if FExibeFat then
+  begin
+    Linha(LPDF, LYDup, Width, [0.25, 0.25, 0.25],
+      ['DADOS DA FATURA - NÚMERO', 'VALOR ORIGINAL', 'VALOR DESCONTO', 'VALOR LÍQUIDO'],
+      [NFe.Cobr.Fat.nFat, Report.RTC.FormatarValor(NFe.Cobr.Fat.vOrig),
+       Report.RTC.FormatarValor(NFe.Cobr.Fat.vDesc), Report.RTC.FormatarValor(NFe.Cobr.Fat.vLiq)],
+      'LRRR');
+    LYDup := LYDup + Report.AlturaLinha;
+  end;
 
   LWGrupo := Width / cDuplicatasPorLinha;
   LQuantidade := Min(NFe.Cobr.Dup.Count, FLinhas * cDuplicatasPorLinha);
@@ -992,13 +1025,64 @@ begin
   begin
     LDup := NFe.Cobr.Dup[I];
     LX := (I mod cDuplicatasPorLinha) * LWGrupo;
-    LY := 1 + Report.AlturaTitulo + ((I div cDuplicatasPorLinha) * Report.AlturaLinha);
+    LY := LYDup + ((I div cDuplicatasPorLinha) * Report.AlturaLinha);
 
     Campo(LPDF, LX, LY, LWGrupo * 0.4, Report.AlturaLinha, 'FATURA/DUPLICATA', LDup.nDup);
     Campo(LPDF, LX + (LWGrupo * 0.4), LY, LWGrupo * 0.3, Report.AlturaLinha, 'VENCIMENTO',
       FormatDateBr(LDup.dVenc), 'C');
     Campo(LPDF, LX + (LWGrupo * 0.7), LY, LWGrupo * 0.3, Report.AlturaLinha, 'VALOR',
       Report.RTC.FormatarValor(LDup.vDup), 'R');
+  end;
+end;
+
+{ TBlocoPagamentoRTC }
+
+constructor TBlocoPagamentoRTC.Create(AReport: TNFeDANFeFPDFRTC);
+begin
+  inherited Create(btData, AReport);
+end;
+
+procedure TBlocoPagamentoRTC.OnInit(Args: TFPDFBandInitArgs);
+begin
+  // Quadro PAGAMENTO (grupo pag - YA01). Não faz parte do modelo da NT 2026.010;
+  // segue a propriedade ExibeCampoDePagamento (eipQuadro), mesma regra do DANFE RTC
+  // Fortes: impresso após Fatura/Duplicatas quando houver pagamentos. Mesma grade
+  // das duplicatas, limitado a cMaxLinhasFatura linhas.
+  Visible := (NFe.pag.Count > 0);
+  if not Visible then
+    Exit;
+
+  FLinhas := NFe.pag.Count div cDuplicatasPorLinha;
+  if (NFe.pag.Count mod cDuplicatasPorLinha) > 0 then
+    Inc(FLinhas);
+  FLinhas := Min(FLinhas, cMaxLinhasFatura);
+
+  Height := 1 + Report.AlturaTitulo + (FLinhas * Report.AlturaLinha);
+end;
+
+procedure TBlocoPagamentoRTC.OnDraw(Args: TFPDFBandDrawArgs);
+var
+  LPDF: IFPDF;
+  I, LQuantidade: Integer;
+  LX, LY, LWGrupo: Double;
+  LPag: TpagCollectionItem;
+begin
+  LPDF := Args.PDF;
+
+  Titulo(LPDF, 0, 1, Width, 'PAGAMENTO');
+
+  LWGrupo := Width / cDuplicatasPorLinha;
+  LQuantidade := Min(NFe.pag.Count, FLinhas * cDuplicatasPorLinha);
+  for I := 0 to LQuantidade - 1 do
+  begin
+    LPag := NFe.pag[I];
+    LX := (I mod cDuplicatasPorLinha) * LWGrupo;
+    LY := 1 + Report.AlturaTitulo + ((I div cDuplicatasPorLinha) * Report.AlturaLinha);
+
+    Campo(LPDF, LX, LY, LWGrupo * 0.7, Report.AlturaLinha, 'FORMA DE PAGAMENTO',
+      ACBrNFe.Conversao.FormaPagamentoToDescricao(LPag.tPag, LPag.xPag));
+    Campo(LPDF, LX + (LWGrupo * 0.7), LY, LWGrupo * 0.3, Report.AlturaLinha, 'VALOR',
+      Report.RTC.FormatarValor(LPag.vPag), 'R');
   end;
 end;
 
@@ -1283,7 +1367,7 @@ procedure TBlocoItensRTC.PrepararItem(const APDF: IFPDF; AIndex: Integer; out AI
 var
   LDet: TDetCollectionItem;
   LOwner: TACBrNFeDANFEClass;
-  LAdicional, LQuantidades, LUnidades, LValoresUnitarios: String;
+  LAdicional, LQuantidades, LUnidades, LValoresUnitarios, LDescricao, LEAN: String;
   LWDescricao, LAltura7, LAltura6, LAltura55: Double;
   LAlturaDescricao, LAlturaQuantidade, LAlturaTributos: Double;
 begin
@@ -1292,7 +1376,13 @@ begin
   LWDescricao := FX[1] - FX[0] - 1;
 
   LAltura7 := AlturaLinhaTexto(APDF, 7);
-  AItem.Descricao := LinhasTexto(APDF, NativeStringToAnsi(LDet.Prod.xProd), LWDescricao);
+  LDescricao := LDet.Prod.xProd;
+  LEAN := Trim(LDet.Prod.cEAN);
+  if Report.ExibeEAN and (LEAN <> '') and (LEAN <> 'SEM GTIN') then
+    LDescricao := LEAN + ' - ' + LDescricao;
+  LDescricao := LOwner.ManterCodigoXProd(LDet.Prod.cProd, LDescricao);
+
+  AItem.Descricao := LinhasTexto(APDF, NativeStringToAnsi(LDescricao), LWDescricao);
 
   LAdicional := Trim(LOwner.ManterinfAdProd(NFe, AIndex) + LOwner.ManterXPedNItemPed(NFe, AIndex));
   if Copy(LAdicional, 1, 1) = '-' then
@@ -1655,7 +1745,7 @@ begin
   FNFeUtils := TNFeUtilsFPDF.Create(ANFe, ADANFEClassOwner);
   FLogo := TMemoryStream.Create;
 
-  FPaisagem := (ADANFEClassOwner.TipoDANFE = tiPaisagem);
+  FPaisagem := (ANFe.Ide.tpImp = tiPaisagem);
   //FPaisagem := (ANFe.Ide.tpImp = tiPaisagem);
   if FPaisagem then
   begin
@@ -1770,8 +1860,12 @@ begin
   AddBand(TBlocoDestinatarioRTC.Create(Self));
   AddBand(TBlocoLocalRTC.Create(Self, False));
   AddBand(TBlocoLocalRTC.Create(Self, True));
-  if FRTC.ExibeFatura and FDANFEClassOwner.ExibeCampoFatura and FDANFEClassOwner.ExibeCampoDuplicata then
+  if (NaoEstaVazio(FRTC.NFe.Cobr.Fat.nFat) and FDANFEClassOwner.ExibeCampoFatura) or
+     (FRTC.ExibeFatura and FDANFEClassOwner.ExibeCampoDuplicata) then
     AddBand(TBlocoFaturaRTC.Create(Self));
+  if (FDANFEClassOwner.ExibeCampoDePagamento = ACBrNFe.Conversao.eipQuadro) and
+     (FRTC.NFe.pag.Count > 0) then
+    AddBand(TBlocoPagamentoRTC.Create(Self));
   AddBand(TBlocoTotalNotaRTC.Create(Self));
   AddBand(TBlocoTotalICMSIPIRTC.Create(Self));
   AddBand(TBlocoTotalIBSCBSISRTC.Create(Self));

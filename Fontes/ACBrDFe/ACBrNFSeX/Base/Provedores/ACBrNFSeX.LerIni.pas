@@ -221,6 +221,7 @@ begin
 
   // Reforma Tributária
   LerINIIBSCBS(AINIRec, NFSe.IBSCBS);
+  LerINIIBSCBSNFSe(AINIRec, NFSe.infNFSe.IBSCBS);
 
   LerINIQuartos(AINIRec);
   LerINIDespesas(AINIRec);
@@ -439,6 +440,9 @@ begin
     NFSe.cLocEmi := AINIRec.ReadString(sSecao, 'cLocEmi', '');
     NFSe.cMotivoEmisTI := StrTocMotivoEmisTI(AINIRec.ReadString(sSecao, 'cMotivoEmisTI', ''));
     NFSe.chNFSeRej := AINIRec.ReadString(sSecao, 'chNFSeRej', '');
+
+    if FpVersaoNT >= ntPN009v101 then
+      NFSe.IBSCBS.finNFSe := StrTofinNFSe(AINIRec.ReadString(sSecao, 'finNFSe', '0'));
 
     // Provedor Infisc e SigISS
     NFSe.id_sis_legado := AINIRec.ReadInteger(sSecao, 'id_sis_legado', 0);
@@ -1236,7 +1240,7 @@ begin
   begin
     NFSe.ConstrucaoCivil.CodigoObra := AINIRec.ReadString(sSecao, 'CodigoObra', '');
     NFSe.ConstrucaoCivil.inscImobFisc := AINIRec.ReadString(sSecao, 'inscImobFisc', '');
-    NFSe.ConstrucaoCivil.Cib := AINIRec.ReadInteger(sSecao, 'Cib', 0);
+    NFSe.ConstrucaoCivil.Cib := AINIRec.ReadString(sSecao, 'Cib', '');
     NFSe.ConstrucaoCivil.Art := AINIRec.ReadString(sSecao, 'Art', '');
     NFSe.ConstrucaoCivil.infobrasopcao := AINIRec.ReadInteger(sSecao, 'ObrasOpcao', 0);
 
@@ -1732,7 +1736,9 @@ begin
 
   if AINIRec.SectionExists(sSecao) then
   begin
-    IBSCBS.finNFSe := StrTofinNFSe(AINIRec.ReadString(sSecao, 'finNFSe', ''));
+    if FpVersaoNT = ntPNNenhuma then
+      IBSCBS.finNFSe := StrTofinNFSe(AINIRec.ReadString(sSecao, 'finNFSe', '0'));
+
     IBSCBS.indFinal := StrToindFinal(AINIRec.ReadString(sSecao, 'indFinal', ''));
     IBSCBS.cIndOp := AINIRec.ReadString(sSecao, 'cIndOp', '');
     IBSCBS.tpOper := StrTotpOperGovNFSe(AINIRec.ReadString(sSecao, 'tpOper', ''));
@@ -1923,6 +1929,7 @@ begin
 
     gIBSCBS.CST := StrToCSTIBSCBS(sValor);
     gIBSCBS.cClassTrib := AINIRec.ReadString(sSecao, 'cClassTrib', '');
+    gIBSCBS.DescricaoCST := AINIRec.ReadString(sSecao, 'DescricaoCST', '');
 
     sValor := AINIRec.ReadString(sSecao, 'cCredPres', '');
     if sValor <> '' then

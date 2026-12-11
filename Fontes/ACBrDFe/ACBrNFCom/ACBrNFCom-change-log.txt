@@ -42,6 +42,51 @@ Símbolo : Significado
 [*]     : Recurso modificado/melhorado
 [-]     : Correção de Bug (assim esperamos)
 
+03/12/2026
+-- ACBrNFComXmlWriter, ACBrNFComConfiguracoes --
+[+] Ajuste configuração para considerar o novo valor fggSomentegIBSCBS para a propriedade GerargIBSCBSEgTribSN.
+  Por: Diego Folieni
+
+02/12/2026
+-- ACBrNFComConfiguracoes/ACBrNFComXmlWriter --
+[*] Alterado o valor padrão da propriedade GerargIBSCBSEgTribSN de fggSempre para
+    fggPelasRegrasNT.
+  Por: Italo Giurizzato Junior
+
+01/12/2026
+-- ACBrNFComConfiguracoes/ACBrNFComNotasFiscais/ACBrNFComXmlWriter --
+[*] Acrescentado nas propriedades de configuração Geral a propriedade GerarGIBSCBSEgTribSN e 
+    o seu uso para definir se os grupos gIBSCBS e gTribSN vão ser sempre gerados ou não ou
+    se deve ser aplicado as Regras da NT 2026/005.
+  Por: Italo Giurizzato Junior/Diego Foliei
+
+27/11/2026
+-- ACBrNFComXmlWriter --
+[*] ACBr 10312 - Alteração visando alimentar as propriedades: GerarGIBSSNZerado, 
+    GerarGCBSSNZerado e GerargIBSCBS conforme as regras constantes na NT 2026/005 
+    versão 1.00
+  Por: Prodata/Italo Giurizzato Junior
+
+23/10/2026
+-- ACBrNFComXmlReader --
+[-] Trocado todos os Find por FindAnyNs, criado a procedure LerICMSSN para realizar a leitura do grupo ICMSSN.
+    Removido da procedure LerICMS as linhas que se referem ao grupo ICMSSN e ao grupo gICMSPrevistoPagtoAntecip.
+   Por: Italo Giurizzato Junior
+
+18/10/2026
+-- ACBrNFComXmlReader/ACBrNFComXmlWriter --
+[-] Ajustes na geração e leitura do grupo <impostos>
+   Por: Italo Giurizzato Junior
+-- ACBrNFComXmlWriter --
+[-] ACBr-10239: Correção visando a gerar o grupo ICMSPrevistoPagtoAntecip dentro do grupo ICMS.
+   Por: Bruno Siqueira
+
+13/10/2026
+-- Diversos --
+[*] ACBr-10172: Alterações visando atender a NT 2026/004 versão 1.01
+[*] ACBr-10152: Alterações visando atender a NT 2026/005 versão 1.00
+   Por: Italo Giurizzato Junior
+
 07/10/2026
 -- Diversos --
 [*] ACBr-9964: Alterações visando atender a NT 2026/004 versão 1.00

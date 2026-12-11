@@ -89,6 +89,20 @@ const
 
   cAlturaLinhaVazia     = 4.5;
 
+  // Alturas fixas, usadas tanto no AddBand quanto no calculo do espaco
+  // disponivel para as duas bandas de altura variavel.
+  cnDadosNFSeH          = 26.8;            // chave + 3 linhas (6,7 cada)
+  cnTribFederalH        = 2 * 6.3;
+  cnValorTotalH         = 2 * 6.7;
+  cnCanhotoH            = 3.5 + 6.7 + 0.5;
+
+  // Reparticao do que sobra da pagina entre descricao do servico e
+  // informacoes complementares, como no modelo do Anexo I.
+  cnFracaoServico       = 0.55;
+  cnRestanteMinimo      = 40.0;
+  cnServicoMinimo       = 2 * 6.3 + 14.0;
+  cnInfComplMinimo      = 10.0;
+
   // NT 008, item 2.4.5 - Cabecalho
   cnCabH                = 11.6;
   cnLogoX               = 4.9;
@@ -203,7 +217,7 @@ type
     function PossuiDestinatario: Boolean;
     function DestinatarioEhTomador: Boolean;
     function PossuiIntermediario: Boolean;
-    function PossuiISSQN: Boolean;
+    function OperacaoSujeitaISSQN: Boolean;
 
     procedure DesenharBordaPagina(PDF: IFPDF);
     procedure DesenharRetanguloSombreado(PDF: IFPDF; X, Y, W, H: Double);
@@ -238,6 +252,10 @@ type
     function CalcAlturaTributacaoMunicipal: Double;
     function CalcAlturaTributacaoIBSCBS: Double;
     function CalcAlturaInformacoesComplementares: Double;
+    function CalcAlturaFixa: Double;
+    function CalcAlturaRestante: Double;
+    function TruncarPorAltura(PDF: IFPDF; const S: string;
+      W, HMax: Double): string;
 
   protected
     procedure OnStartReport(Args: TFPDFReportEventArgs); override;
@@ -508,7 +526,7 @@ var
 begin
   Result := '-';
   if FNFSe = nil then Exit;
-  S := OnlyNumber(FNFSe.infNFSe.ID);
+  S := RemoverLiteralChave(FNFSe.infNFSe.ID);
   if Length(S) = 50 then
     Result := S
   else if Trim(FNFSe.ChaveAcesso) <> '' then
@@ -535,7 +553,7 @@ end;
 
 function TACBrDANFSeFPDFPadraoNacional.GetFinalidadeDescricao: string;
 begin
-  finNFSeToStrText(FNFSe.IBSCBS.finNFSe);
+  Result := finNFSeToStrText(FNFSe.IBSCBS.finNFSe);
 end;
 
 function TACBrDANFSeFPDFPadraoNacional.GetEmitenteDescricao: string;
@@ -593,7 +611,10 @@ begin
   S := StringReplace(S, #10, sLineBreak, [rfReplaceAll]);
   if Trim(FQuebraDeLinha) <> '' then
     S := StringReplace(S, FQuebraDeLinha, sLineBreak, [rfReplaceAll, rfIgnoreCase]);
-  Result := Ellipsis(S, 1297);
+  while Pos(sLineBreak + sLineBreak, S) > 0 do
+    S := StringReplace(S, sLineBreak + sLineBreak, sLineBreak, [rfReplaceAll]);
+
+  Result := Ellipsis(Trim(S), 1297);
 end;
 
 function TACBrDANFSeFPDFPadraoNacional.GetTextoInformacoesComplementares: string;
@@ -722,10 +743,14 @@ begin
                   FNFSe.Intermediario.RazaoSocial) <> '');
 end;
 
-function TACBrDANFSeFPDFPadraoNacional.PossuiISSQN: Boolean;
+function TACBrDANFSeFPDFPadraoNacional.OperacaoSujeitaISSQN: Boolean;
 begin
+  // NT 008, item 2.3.1 e nota 4 do item 2.4.5: o bloco "Tributacao Municipal (ISSQN)"
+  // so se reduz a "Operacao nao sujeita ao ISSQN" quando nao ha incidencia do ISSQN.
+  // Na operacao tributavel (inclusive Simples Nacional, com o ISSQN no DAS e sem
+  // vISSQN) o bloco e impresso completo, entao a condicao e o tribISSQN, nao o ValorIss.
   Result := (FNFSe <> nil) and (FNFSe.Servico <> nil) and
-            (FNFSe.Servico.Valores.ValorIss > 0);
+            (FNFSe.Servico.Valores.tribMun.tribISSQN <> tiNaoIncidencia);
 end;
 
 procedure TACBrDANFSeFPDFPadraoNacional.DesenharBordaPagina(PDF: IFPDF);
@@ -835,13 +860,59 @@ begin
     Result := 3 * 6.3;
 end;
 
+function TACBrDANFSeFPDFPadraoNacional.CalcAlturaFixa: Double;
+begin
+  Result := cnCabH
+          + cnDadosNFSeH
+          + CalcAlturaPrestador
+          + CalcAlturaTomador
+          + CalcAlturaDestinatario
+          + CalcAlturaIntermediario
+          + CalcAlturaTributacaoMunicipal
+          + cnTribFederalH
+          + CalcAlturaTributacaoIBSCBS
+          + cnValorTotalH
+          + cnCanhotoH;
+end;
+
+function TACBrDANFSeFPDFPadraoNacional.CalcAlturaRestante: Double;
+begin
+  Result := (cnPaginaAltura - 2 * cnMargem) - CalcAlturaFixa;
+  if Result < cnRestanteMinimo then
+    Result := cnRestanteMinimo;
+end;
+
+function TACBrDANFSeFPDFPadraoNacional.TruncarPorAltura(PDF: IFPDF;
+  const S: string; W, HMax: Double): string;
+var
+  Lo, Hi, Mid: Integer;
+begin  
+  Result := S;
+  if (S = '') or (HMax <= 0) or (W <= 0) then
+    Exit;
+  if PDF.GetStringHeight(S, W) <= HMax then
+    Exit;
+
+  Lo := 0;
+  Hi := Length(S);
+  while Lo < Hi do
+  begin
+    Mid := (Lo + Hi + 1) div 2;    
+    if PDF.GetStringHeight(TrimRight(Copy(S, 1, Mid)) + '...', W) <= HMax then
+      Lo := Mid
+    else
+      Hi := Mid - 1;
+  end;
+  Result := TrimRight(Copy(S, 1, Lo)) + '...';
+end;
+
 function TACBrDANFSeFPDFPadraoNacional.CalcAlturaServicoPrestado: Double;
 var
   PageSize: TFPDFPageSize;
   PDF: TFPDFExt;
-  W, H: Double;
+  W, H, Teto: Double;
 begin
-  Result := 2 * 6.3 + 14.0;
+  Result := cnServicoMinimo;
 
   PageSize.w := FPage.PageWidth;
   PageSize.h := FPage.PageHeight;
@@ -855,11 +926,15 @@ begin
   finally
     PDF.Free;
   end;
+
+  Teto := Max(cnServicoMinimo, CalcAlturaRestante * cnFracaoServico);
+  if Result > Teto then
+    Result := Teto;
 end;
 
 function TACBrDANFSeFPDFPadraoNacional.CalcAlturaTributacaoMunicipal: Double;
 begin
-  if not PossuiISSQN then
+  if not OperacaoSujeitaISSQN then
     Result := cAlturaLinhaVazia
   else
     Result := 4 * 6.3;
@@ -874,9 +949,9 @@ function TACBrDANFSeFPDFPadraoNacional.CalcAlturaInformacoesComplementares: Doub
 var
   PageSize: TFPDFPageSize;
   PDF: TFPDFExt;
-  W, H: Double;
+  W, H, Teto: Double;
 begin
-  Result := 10.0;
+  Result := cnInfComplMinimo;
   PageSize.w := FPage.PageWidth;
   PageSize.h := FPage.PageHeight;
   PDF := TFPDFExt.Create(FPage.Orientation, FPage.PageUnit, PageSize);
@@ -889,6 +964,12 @@ begin
   finally
     PDF.Free;
   end;
+
+  // O que sobra depois da descricao do servico.
+  Teto := Max(cnInfComplMinimo,
+              CalcAlturaRestante - CalcAlturaServicoPrestado);
+  if Result > Teto then
+    Result := Teto;
 end;
 
 procedure TACBrDANFSeFPDFPadraoNacional.BandaCabecalho(Args: TFPDFBandDrawArgs);
@@ -1316,7 +1397,9 @@ begin
   // AScale=False: mesmo motivo de BandaInformacoesComplementares - tamanho
   // de fonte fixo, sem encolher sozinho.
   PDF.TextBox(X + 0.5, Y + 2.5, W - 1.0, Args.Band.Height - Y - 3.0,
-              GetTextoDescricaoServico, 'T', 'L', False, True, False);
+              TruncarPorAltura(PDF, GetTextoDescricaoServico,
+                               W - 1.0, Args.Band.Height - Y - 3.0),
+              'T', 'L', False, True, False);
 
   DesenharLinhaSeparadora(PDF, W);
 end;
@@ -1334,20 +1417,19 @@ begin
   LineH := 6.3;
   V := FNFSe.Servico.Valores;
 
-  if not PossuiISSQN then
+  // Mesma condicao de CalcAlturaTributacaoMunicipal: desenho e altura da banda
+  // precisam concordar, senao as linhas invadem os blocos seguintes
+  if not OperacaoSujeitaISSQN then
   begin
     DesenharLinhaVazia(PDF, X, Y, W, cMsgISSQNVazio);
     DesenharLinhaSeparadora(PDF, W);
     Exit;
   end;
-
   // Linha 1: Titulo do bloco (1a celula) | Tipo Tributacao | Municipio/UF/Pais Incidencia (2 col)
   DesenharTituloBlocoInline(PDF, X, Y, ColW, LineH, 'Tributacao Municipal (ISSQN)');
   DesenharCampo(PDF, X + 1 * ColW, Y, ColW, LineH,
                 'Tipo de Tributacao do ISSQN',
-                IfThen(Assigned(FDadosAux) and (FDadosAux.NaturezaOperacaoDescricao <> ''),
-                       Ellipsis(FDadosAux.NaturezaOperacaoDescricao, 37),
-                       IfThen(V.IssRetido = stRetencao, 'Operacao Tributavel (Retido)', 'Operacao Tributavel')));
+                Ellipsis(tribISSQNToDescricao(V.tribMun.tribISSQN), 37));
   DesenharCampo(PDF, X + 2 * ColW, Y, 2 * ColW, LineH,
                 'Municipio / Sigla UF / Pais da Incidencia',
                 NN(FNFSe.infNFSe.xLocIncid) + ' / BR');
@@ -1584,9 +1666,11 @@ begin
 
   DesenharLinhaSeparadora(PDF, W);
 
-  Texto := GetTextoInformacoesComplementares;
   PDF.SetFont(cFontConteudo);
   PDF.SetFont(cnFConteudo, '');
+  // Fonte definida antes de medir: o GetStringHeight usa a fonte corrente.
+  Texto := TruncarPorAltura(PDF, GetTextoInformacoesComplementares,
+                            W - 1.6, H - 4.5);
   PDF.TextBox(X + 0.8, Y + 0.6, W - 1.6, H - 4.5,
               Texto, 'T', 'L', False, True, False);
 end;
@@ -1664,7 +1748,7 @@ begin
 
   // Ordem das bandas conforme NT 008, Anexo I
   AddBand(btPageHeader, cnCabH,                       BandaCabecalho);
-  AddBand(btPageHeader, 26.8,                         BandaDadosNFSe);              // chave + 3 linhas (6,7 cada)
+  AddBand(btPageHeader, cnDadosNFSeH,                 BandaDadosNFSe);
   AddBand(btPageHeader, CalcAlturaPrestador,          BandaPrestador);
   AddBand(btPageHeader, CalcAlturaTomador,            BandaTomador);
   AddBand(btPageHeader, CalcAlturaDestinatario,       BandaDestinatario);
@@ -1672,13 +1756,13 @@ begin
 
   AddBand(btPageHeader, CalcAlturaServicoPrestado,     BandaServicoPrestado);
   AddBand(btPageHeader, CalcAlturaTributacaoMunicipal, BandaTributacaoMunicipal);
-  AddBand(btPageHeader, 2 * 6.3,                       BandaTributacaoFederal);
+  AddBand(btPageHeader, cnTribFederalH,                BandaTributacaoFederal);
   AddBand(btPageHeader, CalcAlturaTributacaoIBSCBS,    BandaTributacaoIBSCBS);
-  AddBand(btPageHeader, 2 * 6.7,                       BandaValorTotalNFSe);
+  AddBand(btPageHeader, cnValorTotalH,                 BandaValorTotalNFSe);
 
   AddBand(btData,       CalcAlturaInformacoesComplementares,
                                                        BandaInformacoesComplementares);
-  AddBand(btPageFooter, 3.5 + 6.7 + 0.5,               BandaCanhoto);
+  AddBand(btPageFooter, cnCanhotoH,                    BandaCanhoto);
 
   AddBand(btOverlay, cnPaginaAltura,                  BandaMarcaDagua);
 

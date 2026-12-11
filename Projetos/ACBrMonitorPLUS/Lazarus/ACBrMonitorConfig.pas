@@ -282,8 +282,10 @@ type
     VersaoMDFe        : String;
     VersaoCTe         : String;
     VersaoBPe         : String;
+    VersaoNFeABI      : String;
     VersaoeSocial     : String;
     VersaoReinf       : String;
+    VersaoDeRE        : String;
     VersaoGNRe        : String;
     VersaoCIOT        : String;
     VersaoQRCode      : String;
@@ -302,6 +304,7 @@ type
     TimeZoneMode      : Integer;
     TimeZoneStr       : String;
     TagRejeicao938    : Integer;
+    GerargIBSCBSEgTribSN : Integer;
     Proxy             : TProxy;
     NFCe              : TNFCeWebService;
     NFe               : TNFe;
@@ -367,6 +370,8 @@ type
     ImprimeContinuacaoDadosAdicionaisPrimeiraPagina: Boolean;
     ImprimirCampoFormaPagamento      : Integer;
     ImprimeXPedNitemPed              : boolean;
+    LeiauteDANFE                     : Integer;
+    ImprimeCodigoProduto             : Boolean;
     ImprimeNNFFormatadoNFe           : boolean;
   end;
 
@@ -406,11 +411,13 @@ type
     MensagemNFe       : String;
     MensagemMDFe      : String;
     MensagemBPe       : String;
+    MensagemNFeABI    : String;
     MensagemNFSe      : String;
     AssuntoCTe        : String;
     AssuntoNFe        : String;
     AssuntoMDFe       : String;
     AssuntoBPe        : String;
+    AssuntoNFeABI     : String;
     AssuntoNFSe       : String;
   end;
 
@@ -439,6 +446,14 @@ type
     TipoContribuinte : String;
   end;
 
+  TDeRE = record
+    ClientID         : String;
+    ClientSecret     : String;
+    IdContribuinte   : String;
+    Token            : String;
+    TokenExpira      : String;  // dd/mm/yyyy hh:nn:ss
+  end;
+
   TCIOT = record
     Integradora: Integer;
     HashIntegrador: String;
@@ -463,6 +478,8 @@ type
     ArquivoWebServiceseSocial: String;
     ArquivoWebServicesReinf: String;
     ArquivoWebServicesBPe: String;
+    ArquivoWebServicesDeRE: String;
+    ArquivoWebServicesNFeABI: String;
     ArquivoWebServicesNFSe: String;
     ValidarDigest      : Boolean;
     TimeoutWebService  : Integer;
@@ -473,6 +490,7 @@ type
     Diretorios         : TDFeDiretorios;
     ESocial            : TeSocial;
     Reinf              : TReinf;
+    DeRE               : TDeRE;
     CIOT: TCIOT;
     RespTecnico        : TDFeRespTecnico;
     QuebraDeLinha      : String;
@@ -909,7 +927,7 @@ type
 implementation
 
 uses
-  UtilUnit, StrUtils;
+  UtilUnit, StrUtils, ACBrDeRE.Conversao;
 
 { TMonitorConfig }
 
@@ -1132,6 +1150,7 @@ begin
       Ini.Writestring( CSecACBrNFeMonitor, CKeyArquivoWebServiceseSocial, ArquivoWebServiceseSocial );
       Ini.Writestring( CSecACBrNFeMonitor, CKeyArquivoWebServicesReinf, ArquivoWebServicesReinf );
       Ini.Writestring( CSecACBrNFeMonitor, CKeyArquivoWebServicesBPe, ArquivoWebServicesBPe );
+      Ini.Writestring( CSecACBrNFeMonitor, CKeyArquivoWebServicesNFeABI, ArquivoWebServicesNFeABI );
       Ini.Writestring( CSecACBrNFeMonitor, CKeyArquivoWebServicesNFSe, ArquivoWebServicesNFSe );
       Ini.WriteBool( CSecACBrNFeMonitor, CKeyValidarDigest, ValidarDigest );
       Ini.WriteInteger( CSecACBrNFeMonitor, CKeyTimeoutWebService, TimeoutWebService );
@@ -1173,9 +1192,11 @@ begin
       Ini.WriteString( CSecWebService, CKeyVersaoCTe, VersaoCTe );
       Ini.WriteString( CSecWebService, CKeyVersaoMDFe, VersaoMDFe );
       Ini.WriteString( CSecWebService, CKeyVersaoReinf, VersaoReinf );
+      Ini.WriteString( CSecWebService, CKeyVersaoDeRE, VersaoDeRE );
       Ini.WriteString( CSecWebService, CKeyVersaoeSocial, VersaoeSocial );
       Ini.WriteString( CSecWebService, CKeyVersaoQRCode, VersaoQRCode );
       Ini.WriteString( CSecWebService, CKeyVersaoBPe, VersaoBPe );
+      Ini.WriteString( CSecWebService, CKeyVersaoNFeABI, VersaoNFeABI );
       Ini.WriteString( CSecWebService, CKeyVersaoGNRe, VersaoGNRe );
       Ini.WriteString( CSecWebService, CKeyVersaoCIOT, VersaoCIOT );
       Ini.WriteInteger( CSecWebService, CKeyFormaEmissaoNFe, FormaEmissaoNFe );
@@ -1193,6 +1214,7 @@ begin
       Ini.WriteString( CSecWebService, CKeyTimeZoneStr, TimeZoneStr );
       Ini.WriteBool( CSecWebService, CKeyCamposFatObrig, CamposFatObrig );
       Ini.WriteInteger( CSecWebService, CKeyTagRejeicao938, TagRejeicao938 );
+      Ini.WriteInteger( CSecWebService, CKeyGerargIBSCBSEgTribSN, GerargIBSCBSEgTribSN );
     end;
 
     with DFe.RespTecnico do
@@ -1213,6 +1235,15 @@ begin
       Ini.WriteString( CSecReinf, CKeyIdContribuinte, IdContribuinte );
       Ini.WriteString( CSecReinf, CKeyIdTransmissor, IdTransmissor );
       Ini.WriteString( CSecReinf, CKeyTipoContribuinte, TipoContribuinte );
+    end;
+
+    with DFe.DeRE do
+    begin
+      Ini.WriteString( CSecDeRE, CKeyIdContribuinte, IdContribuinte );
+      Ini.WriteString( CSecDeRE, CKeyDeREClientID, ClientID );
+      GravaINICrypt( Ini, CSecDeRE, CKeyDeREClientSecret, ClientSecret, _C );
+      GravaINICrypt( Ini, CSecDeRE, CKeyDeREToken, Token, _C );
+      Ini.WriteString( CSecDeRE, CKeyDeRETokenExpira, TokenExpira );
     end;
 
     with DFe.CIOT do
@@ -1251,6 +1282,8 @@ begin
       Ini.WriteString( CSecEmail, CKeyAssuntoMDFe, AssuntoMDFe );
       Ini.WriteString( CSecEmail, CKeyMensagemBPe, MensagemBPe );
       Ini.WriteString( CSecEmail, CKeyAssuntoBPe, AssuntoBPe );
+      Ini.WriteString( CSecEmail, CKeyMensagemNFeABI, MensagemNFeABI );
+      Ini.WriteString( CSecEmail, CKeyAssuntoNFeABI, AssuntoNFeABI );
       Ini.WriteString( CSecEmail, CKeyMensagemNFSe, MensagemNFSe );
       Ini.WriteString( CSecEmail, CKeyAssuntoNFSe, AssuntoNFSe );
     end;
@@ -1354,6 +1387,8 @@ begin
       Ini.WriteBool( CSecDANFE,  CKeyDANFEImprimeContinuacaoDadosAdicionaisPrimeiraPagina, ImprimeContinuacaoDadosAdicionaisPrimeiraPagina );
       Ini.WriteInteger (CSecDANFE, CKeyDANFEImprimirCampoFormaPagamento, ImprimirCampoFormaPagamento);
       Ini.WriteBool( CSecDANFE,  CKeyDANFEImprimeXPedNitemPed  , ImprimeXPedNitemPed );
+      Ini.WriteInteger( CSecDANFE, CKeyDANFELeiauteDANFE , LeiauteDANFE );
+      Ini.WriteBool( CSecDANFE, CKeyDANFEImprimeCodigoProduto , ImprimeCodigoProduto );
 
     end;
 
@@ -1980,6 +2015,7 @@ begin
       ArquivoWebServiceseSocial := Ini.ReadString( CSecACBrNFeMonitor, CKeyArquivoWebServiceseSocial, AcertaPath( CACBreSocialServicosIni ) );
       ArquivoWebServicesReinf   := Ini.ReadString( CSecACBrNFeMonitor, CKeyArquivoWebServicesReinf, AcertaPath( CACBrReinfServicosIni ) );
       ArquivoWebServicesBPe     := Ini.ReadString( CSecACBrNFeMonitor, CKeyArquivoWebServicesBPe, AcertaPath( CACBrBPeServicosIni ) );
+      ArquivoWebServicesNFeABI  := Ini.ReadString( CSecACBrNFeMonitor, CKeyArquivoWebServicesNFeABI, AcertaPath( CACBrNFeABIServicosIni ) );
       ArquivoWebServicesNFSe    := Ini.ReadString( CSecACBrNFeMonitor, CKeyArquivoWebServicesNFSe, AcertaPath( CACBrNFSeServicosIni ) );
       ValidarDigest             := Ini.ReadBool( CSecACBrNFeMonitor, CKeyValidarDigest, ValidarDigest );
       TimeoutWebService         := Ini.ReadInteger( CSecACBrNFeMonitor, CKeyTimeoutWebService, TimeoutWebService );
@@ -2022,8 +2058,10 @@ begin
       VersaoMDFe                := Ini.ReadString( CSecWebService, CKeyVersaoMDFe, VersaoMDFe );
       VersaoeSocial             := Ini.ReadString( CSecWebService, CKeyVersaoeSocial, CvalueVersaoeSocial );
       VersaoReinf               := Ini.ReadString( CSecWebService, CKeyVersaoReinf, CvalueVersaoReinf );
+      VersaoDeRE                := Ini.ReadString( CSecWebService, CKeyVersaoDeRE, VersaoDeREToStr(High(TVersaoDeRE)) );
       VersaoQRCode              := Ini.ReadString( CSecWebService, CKeyVersaoQRCode, CvalueVersaoQRCode );
       VersaoBPe                 := Ini.ReadString( CSecWebService, CKeyVersaoBPe, VersaoBPe );
+      VersaoNFeABI              := Ini.ReadString( CSecWebService, CKeyVersaoNFeABI, VersaoNFeABI );
       VersaoGNRe                := Ini.ReadString( CSecWebService, CKeyVersaoGNRe, VersaoGNRe );
       VersaoCIOT                := Ini.ReadString( CSecWebService, CKeyVersaoCIOT, VersaoCIOT );
       FormaEmissaoNFe           := Ini.ReadInteger( CSecWebService, CKeyFormaEmissaoNFe, DFe.Impressao.Geral.FormaEmissao );
@@ -2041,6 +2079,7 @@ begin
       TimeZoneStr               := Ini.ReadString( CSecWebService, CKeyTimeZoneStr, TimeZoneStr);
       CamposFatObrig            := Ini.ReadBool( CSecWebService, CKeyCamposFatObrig, True);
       TagRejeicao938            := Ini.ReadInteger( CSecWebService, CKeyTagRejeicao938, TagRejeicao938 );
+      GerargIBSCBSEgTribSN      := Ini.ReadInteger( CSecWebService, CKeyGerargIBSCBSEgTribSN, GerargIBSCBSEgTribSN );
     end;
 
     with DFe.WebService.Proxy do
@@ -2069,6 +2108,8 @@ begin
       AssuntoMDFe               := Ini.ReadString( CSecEmail, CKeyAssuntoMDFe, AssuntoMDFe);
       MensagemBPe               := Ini.ReadString( CSecEmail, CKeyMensagemBPe, MensagemBPe );
       AssuntoBPe                := Ini.ReadString( CSecEmail, CKeyAssuntoBPe, AssuntoBPe);
+      MensagemNFeABI            := Ini.ReadString( CSecEmail, CKeyMensagemNFeABI, MensagemNFeABI );
+      AssuntoNFeABI             := Ini.ReadString( CSecEmail, CKeyAssuntoNFeABI, AssuntoNFeABI);
       MensagemNFSe              := Ini.ReadString( CSecEmail, CKeyMensagemNFSe, MensagemNFSe );
       AssuntoNFSe               := Ini.ReadString( CSecEmail, CKeyAssuntoNFSe, AssuntoNFSe);
     end;
@@ -2178,6 +2219,8 @@ begin
                                                         ImprimeContinuacaoDadosAdicionaisPrimeiraPagina );
       ImprimirCampoFormaPagamento   := Ini.ReadInteger( CSecDANFE, CKeyDANFEImprimirCampoFormaPagamento  , ImprimirCampoFormaPagamento );
       ImprimeXPedNitemPed           := Ini.ReadBool( CSecDANFE, CKeyDANFEImprimeXPedNitemPed  , ImprimeXPedNitemPed );
+      LeiauteDANFE               := Ini.ReadInteger( CSecDANFE, CKeyDANFELeiauteDANFE, LeiauteDANFE );
+      ImprimeCodigoProduto       := Ini.ReadBool( CSecDANFE, CKeyDANFEImprimeCodigoProduto, ImprimeCodigoProduto );
 
     end;
 
@@ -2233,6 +2276,15 @@ begin
       IdContribuinte             := Ini.ReadString( CSecReinf,    CKeyIdContribuinte,  IdContribuinte  );
       IdTransmissor              := Ini.ReadString( CSecReinf,    CKeyIdTransmissor,  IdTransmissor  );
       TipoContribuinte           := Ini.ReadString( CSecReinf,    CKeyTipoContribuinte,  CValueTipoContribuinte  );
+    end;
+
+    with DFe.DeRE do
+    begin
+      IdContribuinte             := Ini.ReadString( CSecDeRE, CKeyIdContribuinte, IdContribuinte );
+      ClientID                   := Ini.ReadString( CSecDeRE, CKeyDeREClientID, ClientID );
+      ClientSecret               := LeINICrypt( Ini, CSecDeRE, CKeyDeREClientSecret, _C );
+      Token                      := LeINICrypt( Ini, CSecDeRE, CKeyDeREToken, _C );
+      TokenExpira                := Ini.ReadString( CSecDeRE, CKeyDeRETokenExpira, TokenExpira );
     end;
 
     with DFe.CIOT do
@@ -2809,6 +2861,7 @@ begin
     ArquivoWebServiceseSocial := AcertaPath( 'ACBreSocialServicos.ini' );
     ArquivoWebServicesReinf   := AcertaPath( 'ACBrReinfServicos.ini' );
     ArquivoWebServicesBPe     := AcertaPath( 'ACBrBPeServicos.ini' );
+    ArquivoWebServicesNFeABI  := AcertaPath( 'ACBrNFeABIServicos.ini' );
     ArquivoWebServicesNFSe    := AcertaPath( 'ACBrNFSeXServicos.ini' );
     ValidarDigest             := True;
     TimeoutWebService         := 15;
@@ -2847,8 +2900,10 @@ begin
     VersaoMDFe                := '3.00';
     VersaoeSocial             := 'S01_00_00';
     VersaoReinf               := '1_03_02';
+    VersaoDeRE                := VersaoDeREToStr(High(TVersaoDeRE)); // sempre a versao mais recente
     VersaoQRCode              := '0';
     VersaoBPe                 := '1.00';
+    VersaoNFeABI              := '1.00';
     VersaoGNRe                := '1.00';
     VersaoCIOT                := '5.00';
     FormaEmissaoNFe           := 0;
@@ -2866,6 +2921,7 @@ begin
     TimeZoneStr               := '';
     CamposFatObrig            := True;
     TagRejeicao938            := 0;
+    GerargIBSCBSEgTribSN      := 2;  // fggPelasRegrasNT
   end;
 
   with DFe.WebService.Proxy do
@@ -2894,6 +2950,8 @@ begin
     AssuntoMDFe               := '';
     MensagemBPe               := '';
     AssuntoBPe                := '';
+    MensagemNFeABI            := '';
+    AssuntoNFeABI             := '';
     MensagemNFSe              := '';
     AssuntoNFSe               := '';
   end;
@@ -2994,6 +3052,8 @@ begin
     ExpandirDadosAdicionaisAuto := False;
     ImprimeContinuacaoDadosAdicionaisPrimeiraPagina:= False;
     ImprimeXPedNitemPed        := False;
+    LeiauteDANFE               := 0;
+    ImprimeCodigoProduto       := True;
   end;
 
   with DFe.Impressao.DACTE do
@@ -3047,6 +3107,15 @@ begin
     IdContribuinte             := '';
     IdTransmissor              := '';
     TipoContribuinte           := 'tcPessoaJuridica';
+  end;
+
+  with DFe.DeRE do
+  begin
+    IdContribuinte             := '';
+    ClientID                   := '';
+    ClientSecret               := '';
+    Token                      := '';
+    TokenExpira                := '';
   end;
 
   with DFe.CIOT do

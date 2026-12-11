@@ -491,6 +491,9 @@ begin
   AINIRec.WriteInteger(LSecao, 'id_sis_legado', NFSe.id_sis_legado);
   AINIRec.WriteString(LSecao, 'DeducaoMateriais', FpAOwner.SimNaoToStr(NFSe.DeducaoMateriais));
 
+  if FpVersaoNT >= ntPN009v101 then
+    AINIRec.WriteString(LSecao, 'finNFSe', finNFSeToStr(NFSe.IBSCBS.finNFSe));
+
   PularLinha(AINIRec, LSecao);
 end;
 
@@ -927,7 +930,7 @@ begin
     AINIRec.WriteString(LSecao, 'nMatri', NFSe.ConstrucaoCivil.nMatri);
     AINIRec.WriteString(LSecao, 'nNumeroEncapsulamento', NFSe.ConstrucaoCivil.nNumeroEncapsulamento);
     AINIRec.WriteString(LSecao, 'inscImobFisc', NFSe.ConstrucaoCivil.inscImobFisc);
-    AINIRec.WriteInteger(LSecao, 'Cib', NFSe.ConstrucaoCivil.Cib);
+    AINIRec.WriteString(LSecao, 'Cib', NFSe.ConstrucaoCivil.Cib);
     AINIRec.WriteInteger(LSecao, 'ObrasOpcao', NFSe.ConstrucaoCivil.infobrasopcao);
 
     if (NFSe.ConstrucaoCivil.Endereco.Endereco <> '') or
@@ -1611,7 +1614,9 @@ procedure TNFSeIniWriter.GerarINIIBSCBS(AINIRec: TMemIniFile;
 begin
   LSecao := 'IBSCBSDPS';
 
-  AINIRec.WriteString(LSecao, 'finNFSe', finNFSeToStr(IBSCBS.finNFSe));
+  if FpVersaoNT = ntPNNenhuma then
+    AINIRec.WriteString(LSecao, 'finNFSe', finNFSeToStr(IBSCBS.finNFSe));
+
   AINIRec.WriteString(LSecao, 'indFinal', indFinalToStr(IBSCBS.indFinal));
   AINIRec.WriteString(LSecao, 'cIndOp', IBSCBS.cIndOp);
   AINIRec.WriteString(LSecao, 'tpOper', tpOperGovNFSeToStr(IBSCBS.tpOper));
@@ -1776,6 +1781,8 @@ begin
   LSecao := 'gIBSCBS';
 
   AINIRec.WriteString(LSecao, 'CST', CSTIBSCBSToStr(gIBSCBS.CST));
+  if gIBSCBS.DescricaoCST <> '' then
+    AINIRec.WriteString(LSecao, 'DescricaoCST', gIBSCBS.DescricaoCST);
   AINIRec.WriteString(LSecao, 'cClassTrib', gIBSCBS.cClassTrib);
   AINIRec.WriteString(LSecao, 'cCredPres', cCredPresToStr(gIBSCBS.cCredPres));
 

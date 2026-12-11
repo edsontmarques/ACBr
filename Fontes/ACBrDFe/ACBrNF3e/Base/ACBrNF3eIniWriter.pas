@@ -596,7 +596,7 @@ begin
   AINIRec.WriteInteger(sSecao, 'cClass', Prod.cClass);
   AINIRec.WriteInteger(sSecao, 'CFOP', Prod.CFOP);
   AINIRec.WriteString(sSecao, 'uMedProd', uMedFatToStr(Prod.uMed));
-  AINIRec.WriteInteger(sSecao, 'qFaturada', Prod.qFaturada);
+  AINIRec.WriteFloat(sSecao, 'qFaturada', Prod.qFaturada);
   AINIRec.WriteFloat(sSecao, 'vItem', Prod.vItem);
   AINIRec.WriteFloat(sSecao, 'vProd', Prod.vProd);
   AINIRec.WriteFloat(sSecao, 'vItemLiq', Prod.vItemLiq);
@@ -667,6 +667,7 @@ begin
   AINIRec.WriteFloat(sSecao, 'vBCEfet', ICMS.vBCEfet);
   AINIRec.WriteFloat(sSecao, 'pICMSEfet', ICMS.pICMSEfet);
   AINIRec.WriteFloat(sSecao, 'vICMSEfet', ICMS.vICMSEfet);
+  AINIRec.WriteFloat(sSecao, 'vICMSPrevisto', ICMS.vICMSPrevisto);
 end;
 
 procedure TNF3eIniWriter.Gerar_PIS(AINIRec: TMemIniFile; PIS: TPIS; Idx1,
@@ -741,7 +742,7 @@ begin
   sSecao := 'gProcRef' + IntToStrZero(Idx1, 2) + IntToStrZero(Idx2, 3);
 
   AINIRec.WriteFloat(sSecao, 'vItem', gProcRef.vItem);
-  AINIRec.WriteInteger(sSecao, 'qFaturada', gProcRef.qFaturada);
+  AINIRec.WriteFloat(sSecao, 'qFaturada', gProcRef.qFaturada);
   AINIRec.WriteFloat(sSecao, 'vProd', gProcRef.vProd);
   AINIRec.WriteString(sSecao, 'indDevolucao', TIndicadorToStr(gProcRef.indDevolucao));
   AINIRec.WriteFloat(sSecao, 'vBC', gProcRef.vBC);

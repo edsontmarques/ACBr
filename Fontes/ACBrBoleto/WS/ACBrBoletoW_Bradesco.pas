@@ -132,6 +132,7 @@ type
     procedure GerarJuros(AJsonObject: TACBrJSONObject);
     procedure GerarMulta(AJsonObject: TACBrJSONObject);
     procedure GerarDesconto(AJsonObject: TACBrJSONObject);
+    procedure GerarDescontoAlteracao(AJsonObject: TACBrJSONObject);
 
     procedure GerarNegativacaoHibrido(AJsonObject: TACBrJSONObject);
     procedure GerarProtestoHibrido(AJsonObject: TACBrJSONObject);
@@ -270,6 +271,13 @@ begin
             end
             else
               LPath := PATH_ALTERAR_LEGADO;
+
+          ACBrBoleto.toRemessaConcederDesconto,
+          ACBrBoleto.toRemessaAlterarDesconto:
+            if LUseCert and LIndicadorPix then
+              LPath := PATH_ALTERAR_HIBRIDO_PORTAL
+            else
+              raise Exception.Create('Tipo de ocorrência não suportado para alteração.');
         else
           raise Exception.Create('Tipo de ocorrência não suportado para alteração.');
         end;
@@ -702,7 +710,11 @@ begin
     //LJsonObject.AddPair('percentualBonificacao', 0);
     //LJsonObject.AddPair('vlBonificacao', 0);
     //LJsonObject.AddPair('dtLimiteBonificacao', );
-    LJsonObject.AddPair('vlAbatimento',  ATitulo.ValorAbatimento * 100);
+    // Portal Developers: valor em reais com duas casas decimais (ex. 1000.00)
+    if Boleto.Configuracoes.WebService.UseCertificateHTTP and (ATitulo.ValorAbatimento > 0) then
+      LJsonObject.AddPair('vlAbatimento',  ValorNominalFormatadoBradesco(ATitulo.ValorAbatimento))
+    else
+      LJsonObject.AddPair('vlAbatimento',  ATitulo.ValorAbatimento * 100);
     LJsonObject.AddPair('vlIOF', ATitulo.ValorIOF * 100);
 
 
@@ -942,18 +954,25 @@ begin
           LJsonDadosTitulo.AddPair('diasProtesto', 0);
         end;
 
-        LJsonDadosTitulo.AddPair('dataPrimeiroDesc', 0);
-        LJsonDadosTitulo.AddPair('valorPrimeiroDesc', 0);
-        LJsonDadosTitulo.AddPair('codPrimeiroDesc', 0);
-        LJsonDadosTitulo.AddPair('acaoPrimeiroDesc', 0);
-        LJsonDadosTitulo.AddPair('dataSegundoDesc', 0);
-        LJsonDadosTitulo.AddPair('valorSegundoDesc', 0);
-        LJsonDadosTitulo.AddPair('codSegundoDesc', 0);
-        LJsonDadosTitulo.AddPair('acaoSegundoDesc', 0);
-        LJsonDadosTitulo.AddPair('dataTerceiroDesc', 0);
-        LJsonDadosTitulo.AddPair('valorTerceiroDesc', 0);
-        LJsonDadosTitulo.AddPair('codTerceiroDesc', 0);
-        LJsonDadosTitulo.AddPair('acaoTerceiroDesc', 0);
+        if Boleto.Cedente.CedenteWS.IndicadorPix and
+           ((ATitulo.OcorrenciaOriginal.Tipo = toRemessaConcederDesconto) or
+            (ATitulo.OcorrenciaOriginal.Tipo = toRemessaAlterarDesconto)) then
+          GerarDescontoAlteracao(LJsonDadosTitulo)
+        else
+        begin
+          LJsonDadosTitulo.AddPair('dataPrimeiroDesc', 0);
+          LJsonDadosTitulo.AddPair('valorPrimeiroDesc', 0);
+          LJsonDadosTitulo.AddPair('codPrimeiroDesc', 0);
+          LJsonDadosTitulo.AddPair('acaoPrimeiroDesc', 0);
+          LJsonDadosTitulo.AddPair('dataSegundoDesc', 0);
+          LJsonDadosTitulo.AddPair('valorSegundoDesc', 0);
+          LJsonDadosTitulo.AddPair('codSegundoDesc', 0);
+          LJsonDadosTitulo.AddPair('acaoSegundoDesc', 0);
+          LJsonDadosTitulo.AddPair('dataTerceiroDesc', 0);
+          LJsonDadosTitulo.AddPair('valorTerceiroDesc', 0);
+          LJsonDadosTitulo.AddPair('codTerceiroDesc', 0);
+          LJsonDadosTitulo.AddPair('acaoTerceiroDesc', 0);
+        end;
 
         LJsonDadosTitulo.AddPair('codDecurso', 0);
         LJsonDadosTitulo.AddPair('diasDecurso', 0);
@@ -1191,6 +1210,10 @@ end;
 procedure TBoletoW_Bradesco.GerarBenificiarioFinalComum(AJsonObject: TACBrJSONObject);
 begin
   if not Assigned(ATitulo) or not Assigned(AJsonObject) then
+    Exit;
+  // Portal Developers: sacador avalista nao obrigatorio, enviar somente quando utilizado
+  if Boleto.Configuracoes.WebService.UseCertificateHTTP and
+     (OnlyCPFCNPJAlphaNum(ATitulo.Sacado.SacadoAvalista.CNPJCPF) = '') then
     Exit;
   AJsonObject.AddPair('nomeSacadorAvalista', Copy(TiraAcentos(ATitulo.Sacado.SacadoAvalista.NomeAvalista), 1, 40));
   AJsonObject.AddPair('logradouroSacadorAvalista', Copy(TiraAcentos(ATitulo.Sacado.SacadoAvalista.Logradouro) + ' '+ATitulo.Sacado.SacadoAvalista.Numero, 1, 40));
@@ -1592,28 +1615,40 @@ procedure TBoletoW_Bradesco.GerarDesconto(AJsonObject: TACBrJSONObject);
 var
   LPercentual, LValor, LData: string;
   i, TipoDesconto: Integer;
+  LDataDesconto: TDateTime;
+  LValorDesconto: Currency;
 
   procedure AdicionarDescontoJSON(const Sufixo: string; TipoDesconto: Integer);
   begin
-    if (TipoDesconto > 0) and (ATitulo.ValorDesconto > 0) then
+    if (TipoDesconto > 0) and (LValorDesconto > 0) then
     begin
       if TipoDesconto = 1 then
       begin
         AJsonObject.AddPair(LPercentual + Sufixo, 0);
         if Boleto.Cedente.CedenteWS.IndicadorPix then
-          AJsonObject.AddPair(LValor + Sufixo, ATitulo.ValorDesconto)
+          AJsonObject.AddPair(LValor + Sufixo, LValorDesconto)
         else
-          AJsonObject.AddPair(LValor + Sufixo, ATitulo.ValorDesconto * 100);
+        if Boleto.Configuracoes.WebService.UseCertificateHTTP then
+          AJsonObject.AddPair(LValor + Sufixo, ValorNominalFormatadoBradesco(LValorDesconto))
+        else
+          AJsonObject.AddPair(LValor + Sufixo, LValorDesconto * 100);
       end
       else
       begin
       	if Boleto.Cedente.CedenteWS.IndicadorPix then
-      	  AJsonObject.AddPair(LPercentual + Sufixo, ATitulo.ValorDesconto)
+      	  AJsonObject.AddPair(LPercentual + Sufixo, LValorDesconto)
       	else
-          AJsonObject.AddPair(LPercentual + Sufixo, ATitulo.ValorDesconto * 100);
+      	if Boleto.Configuracoes.WebService.UseCertificateHTTP then
+      	  AJsonObject.AddPair(LPercentual + Sufixo, ValorNominalFormatadoBradesco(LValorDesconto))
+      	else
+          AJsonObject.AddPair(LPercentual + Sufixo, LValorDesconto * 100);
         AJsonObject.AddPair(LValor + Sufixo, 0);
       end;
-      AJsonObject.AddPair(LData + Sufixo, DateTimeToDateBradesco(ATitulo.Vencimento));
+      // Portal Developers: data limite de cada desconto
+      if Boleto.Configuracoes.WebService.UseCertificateHTTP and (LDataDesconto > 0) then
+        AJsonObject.AddPair(LData + Sufixo, DateTimeToDateBradesco(LDataDesconto))
+      else
+        AJsonObject.AddPair(LData + Sufixo, DateTimeToDateBradesco(ATitulo.Vencimento));
     end
     else
     begin
@@ -1644,15 +1679,78 @@ begin
   for i := 1 to 3 do
   begin
     case i of
-      1: TipoDesconto := Integer(ATitulo.TipoDesconto);
-      2: TipoDesconto := Integer(ATitulo.TipoDesconto2);
-      3: TipoDesconto := Integer(ATitulo.TipoDesconto3);
+      1: begin
+           TipoDesconto   := Integer(ATitulo.TipoDesconto);
+           LDataDesconto  := ATitulo.DataDesconto;
+           LValorDesconto := ATitulo.ValorDesconto;
+         end;
+      2: begin
+           TipoDesconto   := Integer(ATitulo.TipoDesconto2);
+           LDataDesconto  := ATitulo.DataDesconto2;
+           LValorDesconto := ATitulo.ValorDesconto2;
+         end;
+      3: begin
+           TipoDesconto   := Integer(ATitulo.TipoDesconto3);
+           LDataDesconto  := ATitulo.DataDesconto3;
+           LValorDesconto := ATitulo.ValorDesconto3;
+         end;
       else
-        TipoDesconto := 0;
+        begin
+          TipoDesconto   := 0;
+          LDataDesconto  := 0;
+          LValorDesconto := 0;
+        end;
     end;
+
+    // fora do Portal sem QRCode mantem o comportamento anterior
+    if (not Boleto.Configuracoes.WebService.UseCertificateHTTP) or
+       Boleto.Cedente.CedenteWS.IndicadorPix then
+      LValorDesconto := ATitulo.ValorDesconto;
 
     AdicionarDescontoJSON(IntToStr(i), TipoDesconto);
   end;
+end;
+
+procedure TBoletoW_Bradesco.GerarDescontoAlteracao(AJsonObject: TACBrJSONObject);
+var
+  LAcao: Integer;
+
+  procedure AdicionarDesconto(const APrefixo: String; ATipoDesconto: TACBrTipoDesconto;
+    AValorDesconto: Currency; ADataDesconto: TDateTime);
+  begin
+    if (ATipoDesconto in [tdValorFixoAteDataInformada..tdPercentualSobreValorNominalDiaUtil]) and
+       (AValorDesconto > 0) and ((ADataDesconto > 0) or (APrefixo = 'Primeiro')) then
+    begin
+      if ADataDesconto = 0 then
+        ADataDesconto := ATitulo.Vencimento;
+      AJsonObject.AddPair('data'  + APrefixo + 'Desc', FormatDateBr(ADataDesconto, 'DDMMYYYY'));
+      AJsonObject.AddPair('valor' + APrefixo + 'Desc', Round(AValorDesconto * 100));
+      AJsonObject.AddPair('cod'   + APrefixo + 'Desc', Integer(ATipoDesconto));
+      AJsonObject.AddPair('acao'  + APrefixo + 'Desc', LAcao);
+    end
+    else
+    begin
+      AJsonObject.AddPair('data'  + APrefixo + 'Desc', 0);
+      AJsonObject.AddPair('valor' + APrefixo + 'Desc', 0);
+      AJsonObject.AddPair('cod'   + APrefixo + 'Desc', 0);
+      AJsonObject.AddPair('acao'  + APrefixo + 'Desc', 0);
+    end;
+  end;
+
+begin
+  if not Assigned(ATitulo) or not Assigned(AJsonObject) then
+    Exit;
+
+  // Alteracao do Boleto com QR Code (hibrido Portal): 1 = Incluir, 3 = Alterar
+  case ATitulo.OcorrenciaOriginal.Tipo of
+    toRemessaAlterarDesconto: LAcao := 3;
+  else
+    LAcao := 1;
+  end;
+
+  AdicionarDesconto('Primeiro', ATitulo.TipoDesconto,  ATitulo.ValorDesconto,  ATitulo.DataDesconto);
+  AdicionarDesconto('Segundo',  ATitulo.TipoDesconto2, ATitulo.ValorDesconto2, ATitulo.DataDesconto2);
+  AdicionarDesconto('Terceiro', ATitulo.TipoDesconto3, ATitulo.ValorDesconto3, ATitulo.DataDesconto3);
 end;
 
 procedure TBoletoW_Bradesco.AlteraDataVencimento(AJsonObject: TACBrJSONObject);

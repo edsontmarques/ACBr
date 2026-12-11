@@ -217,6 +217,8 @@ type
     rllEntregaUF: TRLLabel;
     rlbFatura: TRLBand;
     rllSecFatura: TRLLabel;
+    rlbPagamento: TRLBand;
+    rllSecPagamento: TRLLabel;
     rlbTotalNota: TRLBand;
     rllSecTotalNota: TRLLabel;
     rlpTotProdutos: TRLPanel;
@@ -505,6 +507,7 @@ type
     procedure DefinirRetirada;
     procedure DefinirEntrega;
     procedure DefinirFatura;
+    procedure DefinirPagamento;
     procedure DefinirTotais;
     procedure DefinirISSQN;
     procedure DefinirTransporte;
@@ -538,6 +541,7 @@ uses
   ACBrDFe.Conversao,
   ACBrNFe,
   ACBrNFe.Classes,
+  ACBrNFe.Conversao,
   pcnConversaoNFe;
 
 {$IfNDef FPC}
@@ -614,7 +618,7 @@ begin
   LDet := fpNFe.Det.Items[FNumItem];
   LItem := fpRTC.Item(FNumItem);
 
-  rlmXProd.Lines.Text := LDet.Prod.xProd;
+  rlmXProd.Lines.Text := fpDANFe.ManterCodigoEANXProd(LDet.Prod.cEAN, LDet.Prod.cProd, LDet.Prod.xProd);
 
   LInfAd := Copy(fpDANFe.ManterXProd(fpNFe, FNumItem), Length(LDet.Prod.xProd) + 1, MaxInt);
   if (fpDANFe.ExibeInforAdicProduto = infSeparadamente) then
@@ -703,6 +707,7 @@ begin
   DefinirRetirada;
   DefinirEntrega;
   DefinirFatura;
+  DefinirPagamento;
   DefinirTotais;
   DefinirISSQN;
   DefinirTransporte;
@@ -870,6 +875,12 @@ begin
       rlmEndereco.Visible := False;
       rliLogo.SetBounds(2, 2, rlpEmitente.Width - 4, rlpEmitente.Height - 4);
       TDFeReportFortes.AjustarLogo(rliLogo, fpDANFe.ExpandeLogoMarcaConfig);
+    end
+    else if fpDANFe.LogoemCima then
+    begin
+      rliLogo.SetBounds(4, 2, rlpEmitente.Width - 8, 28);
+      rlmEmitente.SetBounds(4, rliLogo.Top + rliLogo.Height + 1, rlpEmitente.Width - 8, rlmEmitente.Height);
+      rlmEndereco.SetBounds(4, rlmEmitente.Top + 16, rlpEmitente.Width - 8, rlmEndereco.Height);
     end;
   end
   else
@@ -880,6 +891,12 @@ begin
     rlmEndereco.Left := rlmEmitente.Left;
     rlmEndereco.Width := rlmEmitente.Width;
   end;
+
+  { Limita a altura do texto ao quadro do emitente }
+  rlmEmitente.AutoSize := False;
+  rlmEmitente.Height := rlmEndereco.Top - rlmEmitente.Top - 2;
+  rlmEndereco.AutoSize := False;
+  rlmEndereco.Height := rlpEmitente.Height - rlmEndereco.Top - 4;
 end;
 
 procedure TfrlDANFeRLRetratoRTC.DefinirAvisos;
@@ -902,7 +919,7 @@ begin
           rllHomologacao.Visible := True;
           rllHomologacao.Caption := ACBrStr('NF-e NÃO PROTOCOLADA NA SEFAZ - SEM VALOR FISCAL');
         end;
-      100, 150:
+      100, 120, 150:
         ;
       101, 135, 151, 155:
         LSituacao := 'NF-e CANCELADA';
@@ -1031,7 +1048,7 @@ begin
   LTitulo.ParentFont := False;
   LTitulo.Font.Name := 'Arial';
   LTitulo.Font.Height := -7;
-  LTitulo.Font.Color := clGray;
+  LTitulo.Font.Color := clBlack;
   LTitulo.Caption := ATitulo;
 
   LValor := TRLLabel.Create(Self);
@@ -1050,27 +1067,97 @@ const
   cPorLinha = 3;
   cLarguraGrupo = 246;
 var
-  I, LLeft, LTop: Integer;
+  I, LLeft, LTop, LTopoDup, LQtdDup: Integer;
   LDup: TDupCollectionItem;
+  LExibeFat, LExibeDup: Boolean;
 begin
-  rlbFatura.Visible := fpRTC.ExibeFatura and fpDANFe.ExibeCampoFatura;
+  // Quadro FATURA / DUPLICATAS (NT 2026.010 - quadro facultativo, grupo cobr - Y01).
+  // - Linha "DADOS DA FATURA": impressa quando cobr/fat/nFat estiver preenchido e
+  //   ExibeCampoFatura = True, mesma regra do DANFE clássico (rlbFaturaReal),
+  //   inclusive em venda à vista sem duplicatas.
+  // - Duplicatas: impressas quando ExibeCampoDuplicata = True, mesma regra do
+  //   DANFE clássico (rlbFatura); 3 por linha, conforme o modelo da NT, sem
+  //   limite de quantidade.
+  // - O quadro é impresso quando houver fatura ou duplicatas a exibir.
+  // - Diferente das demais bandas, as células desta banda são criadas em tempo de
+  //   execução (CriarCelula) e não desenhadas no form: a quantidade de duplicatas
+  //   é variável e rlbFatura é btTitle, então não é possível usar TRLSubDetail
+  //   (subdetalhes são impressos após todas as bandas de título). No form fica
+  //   apenas o título rllSecFatura.
+  LExibeFat := NaoEstaVazio(fpNFe.Cobr.Fat.nFat) and fpDANFe.ExibeCampoFatura;
+  LExibeDup := fpRTC.ExibeFatura and fpDANFe.ExibeCampoDuplicata;
+  rlbFatura.Visible := LExibeFat or LExibeDup;
 
   if not rlbFatura.Visible then
     Exit;
 
-  for I := 0 to (fpNFe.Cobr.Dup.Count - 1) do
+  LQtdDup := 0;
+  if LExibeDup then
+    LQtdDup := fpNFe.Cobr.Dup.Count;
+
+  LTopoDup := cTopoCelulas;
+  if LExibeFat then
+  begin
+    CriarCelula(rlbFatura, 0, cTopoCelulas, 186, ACBrStr('DADOS DA FATURA - NÚMERO'), fpNFe.Cobr.Fat.nFat);
+    CriarCelula(rlbFatura, 185, cTopoCelulas, 185, 'VALOR ORIGINAL', fpRTC.FormatarValor(fpNFe.Cobr.Fat.vOrig));
+    CriarCelula(rlbFatura, 369, cTopoCelulas, 185, 'VALOR DESCONTO', fpRTC.FormatarValor(fpNFe.Cobr.Fat.vDesc));
+    CriarCelula(rlbFatura, 553, cTopoCelulas, (rllSecFatura.Left + rllSecFatura.Width) - 553, ACBrStr('VALOR LÍQUIDO'), fpRTC.FormatarValor(fpNFe.Cobr.Fat.vLiq));
+    LTopoDup := cTopoCelulas + (cAlturaCelula - 1);
+  end;
+
+  for I := 0 to (LQtdDup - 1) do
   begin
     LDup := fpNFe.Cobr.Dup.Items[I];
     LLeft := (I mod cPorLinha) * cLarguraGrupo;
-    LTop := cTopoCelulas + (I div cPorLinha) * (cAlturaCelula - 1);
+    LTop := LTopoDup + (I div cPorLinha) * (cAlturaCelula - 1);
 
     CriarCelula(rlbFatura, LLeft, LTop, 98, 'FATURA/DUPLICATA', LDup.nDup);
     CriarCelula(rlbFatura, LLeft + 97, LTop, 70, 'VENCIMENTO', FormatDateBr(LDup.dVenc));
-    CriarCelula(rlbFatura, LLeft + 166, LTop, 81, 'VALOR', fpRTC.FormatarValor(LDup.vDup));
+    if ((I mod cPorLinha) = (cPorLinha - 1)) then
+      CriarCelula(rlbFatura, LLeft + 166, LTop, (rllSecFatura.Left + rllSecFatura.Width) - (LLeft + 166), 'VALOR', fpRTC.FormatarValor(LDup.vDup))
+    else
+      CriarCelula(rlbFatura, LLeft + 166, LTop, 81, 'VALOR', fpRTC.FormatarValor(LDup.vDup));
   end;
 
-  rlbFatura.Height := cTopoCelulas +
-    ((fpNFe.Cobr.Dup.Count + cPorLinha - 1) div cPorLinha) * (cAlturaCelula - 1) + 1;
+  rlbFatura.Height := LTopoDup +
+    ((LQtdDup + cPorLinha - 1) div cPorLinha) * (cAlturaCelula - 1) + 1;
+end;
+
+procedure TfrlDANFeRLRetratoRTC.DefinirPagamento;
+const
+  cPorLinha = 3;
+  cLarguraGrupo = 246;
+var
+  I, LLeft, LTop: Integer;
+  LPag: TpagCollectionItem;
+begin
+  // segue a propriedade ExibeCampoDePagamento, mesma regra do DANFE clássico
+  // (rlbPagamentoReal): impresso somente com eipQuadro e quando houver pagamentos.
+  // Com eipAdicionais os pagamentos continuam nos Dados Adicionais.
+  // As células são criadas em tempo de execução (CriarCelula), como em
+  // DefinirFatura: 3 por linha, mesma grade das duplicatas, sem limite de quantidade.
+  rlbPagamento.Visible := (fpDANFe.ExibeCampoDePagamento = ACBrNFe.Conversao.eipQuadro) and
+    (fpNFe.pag.Count > 0);
+
+  if not rlbPagamento.Visible then
+    Exit;
+
+  for I := 0 to (fpNFe.pag.Count - 1) do
+  begin
+    LPag := fpNFe.pag.Items[I];
+    LLeft := (I mod cPorLinha) * cLarguraGrupo;
+    LTop := cTopoCelulas + (I div cPorLinha) * (cAlturaCelula - 1);
+
+    CriarCelula(rlbPagamento, LLeft, LTop, 167, 'FORMA DE PAGAMENTO',
+      ACBrStr(ACBrNFe.Conversao.FormaPagamentoToDescricao(LPag.tPag, LPag.xPag)));
+    if ((I mod cPorLinha) = (cPorLinha - 1)) then
+      CriarCelula(rlbPagamento, LLeft + 166, LTop, (rllSecPagamento.Left + rllSecPagamento.Width) - (LLeft + 166), 'VALOR', fpRTC.FormatarValor(LPag.vPag))
+    else
+      CriarCelula(rlbPagamento, LLeft + 166, LTop, 81, 'VALOR', fpRTC.FormatarValor(LPag.vPag));
+  end;
+
+  rlbPagamento.Height := cTopoCelulas +
+    ((fpNFe.pag.Count + cPorLinha - 1) div cPorLinha) * (cAlturaCelula - 1) + 1;
 end;
 
 procedure TfrlDANFeRLRetratoRTC.DefinirTotais;

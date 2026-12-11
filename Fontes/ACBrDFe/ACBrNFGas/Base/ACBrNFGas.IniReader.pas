@@ -339,8 +339,10 @@ begin
     Item.vMedAnt := StringToFloatDef(AINIRec.ReadString(Secao, 'vMedAnt', ''), 0);
     Item.dMedAtu := StringToDateTime(AINIRec.ReadString(Secao, 'dMedAtu', '0'));
     Item.vMedAtu := StringToFloatDef(AINIRec.ReadString(Secao, 'vMedAtu', ''), 0);
+    Item.dMedProx := StringToDateTime(AINIRec.ReadString(Secao, 'dMedProx', '0'));
     Item.tpEqp := strTotpEqp(AINIRec.ReadString(Secao, 'tpEqp', ''));
     Item.tpMedidor := StrTotpMedidor(AINIRec.ReadString(Secao, 'tpMedidor', ''));
+    Item.descPontoCons := AINIRec.ReadString(Secao, 'descPontoCons', '');
 
     Inc(Index);
   end;
@@ -378,7 +380,7 @@ begin
     Item.gNormal.Prod.CFOP := AINIRec.ReadInteger(Secao, 'CFOP', 0);
 
     Item.gNormal.Prod.uMed := StrTouMedItem(AINIRec.ReadString(Secao, 'uMed', ''));
-    Item.gNormal.Prod.qFaturada := AINIRec.ReadInteger(Secao, 'qFaturada', 0);
+    Item.gNormal.Prod.qFaturada := StringToFloatDef(AINIRec.ReadString(Secao, 'qFaturada', ''), 0);
     Item.gNormal.Prod.vItem := StringToFloatDef(AINIRec.ReadString(Secao, 'vItem', ''), 0);
     Item.gNormal.Prod.fatorPCS := StringToFloatDef(AINIRec.ReadString(Secao, 'fatorPCS', ''), 0);
     Item.gNormal.Prod.fatorPTZ := StringToFloatDef(AINIRec.ReadString(Secao, 'fatorPTZ', ''), 0);
@@ -422,7 +424,8 @@ begin
 
   gMedicao.gMedida.uMed := StrTouMed(AINIRec.ReadString(Secao, 'uMed', ''));
   gMedicao.gMedida.vMed := StringToFloatDef(AINIRec.ReadString(Secao, 'vMed', ''), 0);
-  gMedicao.tpMotNaoLeitura := StrTotpMotNaoLeitura(AINIRec.ReadString(Secao, 'tpMotNaoLeitura', ''));
+  if AINIRec.ReadString(Secao, 'tpMotNaoLeitura', '') <> '' then
+    gMedicao.tpMotNaoLeitura := StrTotpMotNaoLeitura(AINIRec.ReadString(Secao, 'tpMotNaoLeitura', ''));
   gMedicao.xMotNaoLeitura := AINIRec.ReadString(Secao, 'xMotNaoLeitura', '');
 end;
 
@@ -559,6 +562,7 @@ begin
   ICMS.vICMSEfet := StringToFloatDef(AINIRec.ReadString(Secao, 'vICMSEfet', ''), 0);
   ICMS.pFCP := StringToFloatDef(AINIRec.ReadString(Secao, 'pFCP', ''), 0);
   ICMS.vFCP := StringToFloatDef(AINIRec.ReadString(Secao, 'vFCP', ''), 0);
+  ICMS.vICMSPrevisto := StringToFloatDef(AINIRec.ReadString(Secao, 'vICMSPrevisto', ''), 0);
 end;
 
 procedure TNFGasIniReader.Ler_PIS(AINIRec: TMemIniFile; PIS: TPIS; Index: Integer);

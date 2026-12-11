@@ -410,13 +410,13 @@ const
 
 // Reforma Tributária
 type
-  TtpNFCredito = (tcNenhum, tcMultaJuros, tcApropriacaoCreditoPresumido, tcRetorno,
-                  tcReducaoValores, tcTransferenciaCreditoSucessao,
-                  tcRetornoRecusaParcial);
+  TcAtivSN = (caNenhum, caRevendaMercadorias, caOperacoesSemIncidenciaICMS,
+              caVendaMercadorias, caOperacoesIndustrializacaoZFM,
+              caOperacoesNaoTributaveis);
 
 const
-  TtpNFCreditoArrayStrings: array[TtpNFCredito] of string = ('', '01', '02', '03',
-    '04', '05', '06');
+  cAtivSNArrayStrings: array[TcAtivSN] of string = ('', '01', '02', '03', '04',
+    '90');
 
 {
   Declaração das funções de conversão
@@ -500,8 +500,8 @@ function TtpGuiaToStr(const t: TtpGuia): string;
 function StrToTtpGuia(const s: string): TtpGuia;
 
 // Reforma Tributária
-function tpNFCreditoToStr(const t: TtpNFCredito): string;
-function StrTotpNFCredito(const s: string): TtpNFCredito;
+function cAtivSNToStr(const t: TcAtivSN): string;
+function StrTocAtivSN(const s: string): TcAtivSN;
 
 implementation
 
@@ -851,36 +851,21 @@ end;
 
 function BandeiraCartaoToDescStr(const t: TBandeiraCartao): string;
 begin
-  case t of
-    bcVisa:            Result := 'Visa';
-    bcMasterCard:      Result := 'MasterCard';
-    bcAmericanExpress: Result := 'AmericanExpress';
-    bcSorocred:        Result := 'Sorocred';
-    bcDinersClub:      Result := 'Diners Club';
-    bcElo:             Result := 'Elo';
-    bcHipercard:       Result := 'Hipercard';
-    bcAura:            Result := 'Aura';
-    bcCabal:           Result := 'Cabal';
-    bcAlelo:           Result := 'Alelo';
-    bcBanesCard:       Result := 'BanesCard';
-    bcCalCard:         Result := 'CalCard';
-    bcCredz:           Result := 'Credz';
-    bcDiscover:        Result := 'Discover';
-    bcGoodCard:        Result := 'GoodCard';
-    bcGreenCard:       Result := 'GreenCard';
-    bcHiper:           Result := 'Hiper';
-    bcJcB:             Result := 'JcB';
-    bcMais:            Result := 'Mais';
-    bcMaxVan:          Result := 'MaxVan';
-    bcPolicard:        Result := 'Policard';
-    bcRedeCompras:     Result := 'RedeCompras';
-    bcSodexo:          Result := 'Sodexo';
-    bcValeCard:        Result := 'ValeCard';
-    bcVerocheque:      Result := 'Verocheque';
-    bcVR:              Result := 'VR';
-    bcTicket:          Result := 'Ticket';
-    bcOutros:          Result := 'Outros'
-  end;
+  // Usa EnumeradoToStr em vez de "case" para nao gerar AV quando "t" estiver
+  // fora da faixa do enumerado (ex.: TBandeiraCartao(-1)). No FPC o case e
+  // compilado como jump table sem verificacao de limites.
+  result := EnumeradoToStr(t, ['Visa', 'MasterCard', 'AmericanExpress', 'Sorocred',
+                               'Diners Club', 'Elo', 'Hipercard', 'Aura', 'Cabal',
+                               'Alelo', 'BanesCard', 'CalCard', 'Credz', 'Discover',
+                               'GoodCard', 'GreenCard', 'Hiper', 'JcB', 'Mais',
+                               'MaxVan', 'Policard', 'RedeCompras', 'Sodexo',
+                               'ValeCard', 'Verocheque', 'VR', 'Ticket', 'Outros'],
+                              [bcVisa, bcMasterCard, bcAmericanExpress, bcSorocred,
+                               bcDinersClub, bcElo, bcHipercard, bcAura, bcCabal,
+                               bcAlelo, bcBanesCard, bcCalCard, bcCredz, bcDiscover,
+                               bcGoodCard, bcGreenCard, bcHiper, bcJcB, bcMais,
+                               bcMaxVan, bcPolicard, bcRedeCompras, bcSodexo,
+                               bcValeCard, bcVerocheque, bcVR, bcTicket, bcOutros]);
 end;
 
 function BandeiraCartaoToStr(const t: TBandeiraCartao): string;
@@ -1654,24 +1639,24 @@ begin
 end;
 
 // Reforma Tributária
-function tpNFCreditoToStr(const t: TtpNFCredito): string;
+function cAtivSNToStr(const t: TcAtivSN): string;
 begin
-  Result := TtpNFCreditoArrayStrings[t];
+  Result := cAtivSNArrayStrings[t];
 end;
 
-function StrTotpNFCredito(const s: string): TtpNFCredito;
+function StrTocAtivSN(const s: string): TcAtivSN;
 var
-  idx: TtpNFCredito;
+  idx: TcAtivSN;
 begin
-  for idx:= Low(TtpNFCreditoArrayStrings) to High(TtpNFCreditoArrayStrings) do
+  for idx:= Low(cAtivSNArrayStrings) to High(cAtivSNArrayStrings) do
   begin
-    if(TtpNFCreditoArrayStrings[idx] = s)then
+    if cAtivSNArrayStrings[idx] = s then
     begin
       Result := idx;
       exit;
     end;
   end;
-  raise EACBrException.CreateFmt('Valor string inválido para TtpNFCredito: %s', [s]);
+  raise EACBrException.CreateFmt('Valor string inválido para TcAtivSN: %s', [s]);
 end;
 
 initialization

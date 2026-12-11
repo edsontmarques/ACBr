@@ -59,7 +59,7 @@ type
 
   // Revisao da Nota Tecnica do Padrao Nacional, independente de versao XML.
   // Novas revisoes devem acrescentar valores e regras explicitas neste tipo.
-  TVersaoNTPadraoNacional = (ntPNNenhuma, ntPN009v101);
+  TVersaoNTPadraoNacional = (ntPNNenhuma, ntPN009v101, ntPN009v102);
 
   TStatusRPS = (srNormal, srCancelado);
 
@@ -144,7 +144,7 @@ type
                    proISSJoinville, proISSLegal, proISSLencois, proISSMap, proISSNatal,
                    proISSNet, proISSPortoVelho, proISSRecife, proISSRio,
                    proISSSalvador, proISSSaoPaulo, proISSSJP, proISSVitoria,
-                   proKalana, proLexsom, proLibre, proLink3, proMegaSoft,
+                   proKalana, proKeep, proLexsom, proLibre, proLink3, proMegaSoft,
                    proMetropolisWeb, proMitra, proModernizacaoPublica,
                    proNEAInformatica, proNFEletronica, proNFOnline, proNFSeBrasil,
                    proNotaInteligente, proPrescon, proPriMax, proProdata,
@@ -413,11 +413,12 @@ const
 
 type
   TmdPrestacao = (mpDesconhecido, mpTransfronteirico, mpConsumoBrasil,
-                  mpMovimentoTempPessoasFisicas, mpConsumoExterior, mpNenhum);
+                  mpMovimentoTempPessoasFisicas, mpConsumoExterior,
+                  mpConsumoConcomitante, mpNenhum);
 
 const
   TmdPrestacaoArrayStrings: array[TmdPrestacao] of string = ('0', '1', '2',
-    '3', '4', '');
+    '3', '4', '5', '');
 
 type
   TvincPrest = (vpSemVinculo, vpControlada, vpControladora, vpColigada,
@@ -503,6 +504,8 @@ type
 
 const
   TtribISSQNArrayStrings: array[TtribISSQN] of string = ('1', '2', '3', '4');
+  TtribISSQNArrayDescricaoStrings: array[TtribISSQN] of string =
+    ('Operação Tributável', 'Imunidade', 'Exportação', 'Não Incidência');
 
 type
   TtpImunidade = (timNenhum, timImunidade, timPatrimonio, timTemplos,
@@ -642,10 +645,10 @@ const
   TLayoutNFSeArrayStrings: array[TLayoutNFSe] of string = ('0', '1', '2');
 
 type
-  TNaoNIF = (tnnNaoInformado, tnnDispensado, tnnNaoExigencia);
+  TNaoNIF = (tnnNaoInformado, tnnDispensado, tnnNaoExigencia, tnnNenhum);
 
 const
-  TNaoNIFArrayStrings: array[TNaoNIF] of string = ('0', '1', '2');
+  TNaoNIFArrayStrings: array[TNaoNIF] of string = ('0', '1', '2', '');
 
 type
   TLocalPrestacao = (lpMunicipio, lpForaMunicipio);
@@ -723,6 +726,21 @@ const
     '04', '99');
 
 type
+  TtpAjusteBCLocImoveis = (tabl01, tabl02, tabl03, tabl04, tabl99);
+
+const
+  TtpAjusteBCLocImoveisArrayStrings: array[TtpAjusteBCLocImoveis] of string = ('01',
+    '02', '03', '04', '99');
+
+type
+  TtpAjusteBC = (tajbc2, tajbc5, tajbc6, tajbc7, tajbc8, tajbc9, tajbc99,
+    tajbc101, tajbc102, tajbc103, tajbc104, tajbc105, tajbc199);
+
+const
+  TtpAjusteBCArrayStrings: array[TtpAjusteBC] of string = ('2', '5', '6', '7',
+    '8', '9', '99', '101', '102', '103', '104', '105', '199');
+
+type
   TindCompGov  = (icgNenhum, icgSim, icgNao);
 
 const
@@ -794,6 +812,8 @@ function StrToEmpreitadaGlobal(out ok: boolean; const s: string): TEmpreitadaGlo
 
 function VersaoNTPadraoNacionalToStr(const t: TVersaoNTPadraoNacional): string;
 function StrToVersaoNTPadraoNacional(out ok: Boolean; const s: string): TVersaoNTPadraoNacional;
+function VersaoNTPadraoNacionalToVersaoXML(const t: TVersaoNTPadraoNacional;
+  const AVersaoPadrao: string): string;
 
 function VersaoNFSeToStr(const t: TVersaoNFSe): string;
 function StrToVersaoNFSe(out ok: Boolean; const s: string): TVersaoNFSe;
@@ -871,6 +891,7 @@ function StrTorodagem(out ok: Boolean; const s: string): Trodagem;
 
 function tribISSQNToStr(const t: TtribISSQN): string;
 function StrTotribISSQN(out ok: Boolean; const s: string): TtribISSQN;
+function tribISSQNToDescricao(const t: TtribISSQN): string;
 
 function tpImunidadeToStr(const t: TtpImunidade): string;
 function StrTotpImunidade(out ok: Boolean; const s: string): TtpImunidade;
@@ -965,6 +986,12 @@ function StrTotipoChaveDFe(const s: string): TtipoChaveDFe;
 
 function tpReeRepResToStr(const t: TtpReeRepRes): string;
 function StrTotpReeRepRes(const s: string): TtpReeRepRes;
+
+function tpAjusteBCLocImoveisToStr(const t: TtpAjusteBCLocImoveis): string;
+function StrTotpAjusteBCLocImoveis(const s: string): TtpAjusteBCLocImoveis;
+
+function tpAjusteBCToStr(const t: TtpAjusteBC): string;
+function StrTotpAjusteBC(const s: string): TtpAjusteBC;
 
 function indCompGovToStr(const t: TindCompGov): string;
 function StrToindCompGov(const s: string): TindCompGov;
@@ -13177,12 +13204,23 @@ end;
 
 function VersaoNTPadraoNacionalToStr(const t: TVersaoNTPadraoNacional): string;
 begin
-  Result := EnumeradoToStr(t, ['0', '009.1.01'], [ntPNNenhuma, ntPN009v101]);
+  Result := EnumeradoToStr(t, ['0', '009.1.01', '009.1.02'],
+                           [ntPNNenhuma, ntPN009v101, ntPN009v102]);
 end;
 
 function StrToVersaoNTPadraoNacional(out ok: Boolean; const s: string): TVersaoNTPadraoNacional;
 begin
-  Result := StrToEnumerado(ok, Trim(s), ['0', '009.1.01'], [ntPNNenhuma, ntPN009v101]);
+  Result := StrToEnumerado(ok, Trim(s), ['0', '009.1.01', '009.1.02'],
+                           [ntPNNenhuma, ntPN009v101, ntPN009v102]);
+end;
+
+function VersaoNTPadraoNacionalToVersaoXML(const t: TVersaoNTPadraoNacional;
+  const AVersaoPadrao: string): string;
+begin
+  if t >= ntPN009v102 then
+    Result := '1.02'
+  else
+    Result := AVersaoPadrao;
 end;
 
 function VersaoNFSeToStr(const t: TVersaoNFSe): string;
@@ -13431,17 +13469,19 @@ end;
 function mdPrestacaoToStr(const t: TmdPrestacao): string;
 begin
   result := EnumeradoToStr(t,
-                           ['0', '1', '2', '3', '4', ''],
+                           ['0', '1', '2', '3', '4', '5', ''],
                            [mpDesconhecido, mpTransfronteirico, mpConsumoBrasil,
-                             mpMovimentoTempPessoasFisicas, mpConsumoExterior, mpNenhum]);
+                             mpMovimentoTempPessoasFisicas, mpConsumoExterior,
+                             mpConsumoConcomitante, mpNenhum]);
 end;
 
 function StrTomdPrestacao(out ok: Boolean; const s: string): TmdPrestacao;
 begin
   result := StrToEnumerado(ok, s,
-                           ['0', '1', '2', '3', '4', ''],
+                           ['0', '1', '2', '3', '4', '5', ''],
                            [mpDesconhecido, mpTransfronteirico, mpConsumoBrasil,
-                             mpMovimentoTempPessoasFisicas, mpConsumoExterior, mpNenhum]);
+                             mpMovimentoTempPessoasFisicas, mpConsumoExterior,
+                             mpConsumoConcomitante, mpNenhum]);
 end;
 
 function vincPrestToStr(const t: TvincPrest): string;
@@ -13606,6 +13646,11 @@ begin
   result := StrToEnumerado(ok, s,
                            ['1', '2', '3', '4'],
             [tiOperacaoTributavel, tiImunidade, tiExportacao, tiNaoIncidencia]);
+end;
+
+function tribISSQNToDescricao(const t: TtribISSQN): string;
+begin
+  Result := TtribISSQNArrayDescricaoStrings[t];
 end;
 
 function tpImunidadeToStr(const t: TtpImunidade): string;
@@ -13930,14 +13975,16 @@ end;
 function StrToNaoNIF(out ok: boolean; const s: string): TNaoNIF;
 begin
   Result := StrToEnumerado(OK, s,
-                           ['0', '1', '2'],
-                           [tnnNaoInformado, tnnDispensado, tnnNaoExigencia]);
+                           ['0', '1', '2', ''],
+                           [tnnNaoInformado, tnnDispensado, tnnNaoExigencia,
+                            tnnNenhum]);
 end;
 
 function NaoNIFToStr(const t: TNaoNIF): string;
 begin
-  Result := EnumeradoToStr(t, ['0', '1', '2'],
-                           [tnnNaoInformado, tnnDispensado, tnnNaoExigencia]);
+  Result := EnumeradoToStr(t, ['0', '1', '2', ''],
+                           [tnnNaoInformado, tnnDispensado, tnnNaoExigencia,
+                            tnnNenhum]);
 end;
 
 function CodIBGEPaisToSiglaISO2(t: Integer): string;
@@ -14286,6 +14333,46 @@ begin
     end;
   end;
   raise EACBrException.CreateFmt('Valor string inválido para TtpReeRepRes: %s', [s]);
+end;
+
+function tpAjusteBCLocImoveisToStr(const t: TtpAjusteBCLocImoveis): string;
+begin
+  Result := TtpAjusteBCLocImoveisArrayStrings[t];
+end;
+
+function StrTotpAjusteBCLocImoveis(const s: string): TtpAjusteBCLocImoveis;
+var
+  idx: TtpAjusteBCLocImoveis;
+begin
+  for idx:= Low(TtpAjusteBCLocImoveisArrayStrings) to High(TtpAjusteBCLocImoveisArrayStrings) do
+  begin
+    if (TtpAjusteBCLocImoveisArrayStrings[idx] = s) then
+    begin
+      Result := idx;
+      exit;
+    end;
+  end;
+  raise EACBrException.CreateFmt('Valor string invalido para TtpAjusteBCLocImoveis: %s', [s]);
+end;
+
+function tpAjusteBCToStr(const t: TtpAjusteBC): string;
+begin
+  Result := TtpAjusteBCArrayStrings[t];
+end;
+
+function StrTotpAjusteBC(const s: string): TtpAjusteBC;
+var
+  idx: TtpAjusteBC;
+begin
+  for idx:= Low(TtpAjusteBCArrayStrings) to High(TtpAjusteBCArrayStrings) do
+  begin
+    if (TtpAjusteBCArrayStrings[idx] = s) then
+    begin
+      Result := idx;
+      exit;
+    end;
+  end;
+  raise EACBrException.CreateFmt('Valor string invalido para TtpAjusteBC: %s', [s]);
 end;
 
 function indCompGovToStr(const t: TindCompGov): string;

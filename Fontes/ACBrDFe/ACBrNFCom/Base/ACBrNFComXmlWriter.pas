@@ -57,6 +57,7 @@ type
     FValidarInscricoes: boolean;
     FValidarListaServicos: boolean;
     FCamposFatObrigatorios: boolean;
+    FGerargIBSCBSEgTribSN: TGerargIBSCBSEgTribSN;
 
   public
     property AjustarTagNro: boolean read FAjustarTagNro write FAjustarTagNro;
@@ -67,6 +68,7 @@ type
     property ValidarInscricoes: boolean read FValidarInscricoes write FValidarInscricoes;
     property ValidarListaServicos: boolean read FValidarListaServicos write FValidarListaServicos;
     property CamposFatObrigatorios: boolean read FCamposFatObrigatorios write FCamposFatObrigatorios;
+    property GerargIBSCBSEgTribSN: TGerargIBSCBSEgTribSN read FGerargIBSCBSEgTribSN write FGerargIBSCBSEgTribSN;
   end;
 
   TNFComXmlWriter = class(TDFeRTCXmlWriter)
@@ -185,6 +187,7 @@ begin
   TNFComXmlWriterOptions(Opcoes).ValidarInscricoes := False;
   TNFComXmlWriterOptions(Opcoes).ValidarListaServicos := False;
   TNFComXmlWriterOptions(Opcoes).CamposFatObrigatorios := True;
+  TNFComXmlWriterOptions(Opcoes).FGerargIBSCBSEgTribSN := fggSomentegIBSCBS;
 
   FNFCom := AOwner;
 end;
@@ -243,7 +246,48 @@ begin
   NrOcorrgIBSTot := 1;
   NrOcorrgCBSTot := 1;
 
+  case TNFComXmlWriterOptions(Opcoes).GerargIBSCBSEgTribSN of
+    fggNunca:
+      begin
+        GerargIBSCBS := False;
+        GerargIBSSN := False;
+        GerargCBSSN := False;
+      end;
+    fggSempre:
+      begin
+        GerargIBSCBS := True;
+        GerargIBSSN := True;
+        GerargCBSSN := True;
+      end;
+    fggSomentegIBSCBS:
+      begin
+        GerargIBSCBS := True;
+        GerargIBSSN := False;
+        GerargCBSSN := False;
+      end;
+  else
+    begin
+      GerargIBSCBS := not ((NFCom.Emit.CRT in [crtSimplesNacional]) and
+                           (NFCom.Emit.tpRegimeIBSCBS = trNenhum));
+
+      GerargIBSSN :=
+        ((NFCom.Emit.CRT = crtSimplesNacional) and
+         (NFCom.Emit.tpRegimeIBSCBS = trNenhum)) or
+        ((NFCom.Emit.CRT = crtRegimeNormal) and
+         (NFCom.Emit.tpRegimeIBSCBS = trNormalPendenteCRT1SemRegimeRegular));
+
+      GerargCBSSN :=
+        ((NFCom.Emit.CRT in [crtSimplesNacional, crtSimplesExcessoReceita]) and
+         (NFCom.Emit.tpRegimeIBSCBS = trNenhum)) or
+        ((NFCom.Emit.CRT = crtRegimeNormal) and
+         (NFCom.Emit.tpRegimeIBSCBS in [trNormalPendenteCRT1SemRegimeRegular,
+                                      trNormalPendenteCRT2SemRegimeRegular]));
+    end;
+  end;
+
   ListaDeAlertas.Clear;
+  if (TNFComXmlWriterOptions(Opcoes).GerargIBSCBSEgTribSN in [fggNunca, fggSempre])then
+    ListaDeAlertas.Add('GerargIBSCBSEgTribSN: os valores fggNunca e fggSempre estão obsoletos. Use fggPelasRegrasNT ou fggSomentegIBSCBS');
 
   {
     Os campos abaixo tem que ser os mesmos da configuração
@@ -485,6 +529,9 @@ begin
 
   Result.AppendChild(AddNode(tcStr, '#104', 'ISUFEmit', 8, 9, 0,
                                             NFCom.Emit.ISUFEmit, DSC_ISUFEMIT));
+
+  Result.AppendChild(AddNode(tcStr, '#104', 'tpRegimeIBSCBS', 1, 1, 0,
+           tpRegimeIBSCBSToStr(NFCom.Emit.tpRegimeIBSCBS), DSC_TPREGIMEIBSCBS));
 end;
 
 function TNFComXmlWriter.Gerar_EmitEnderEmit: TACBrXmlNode;
@@ -905,6 +952,7 @@ function TNFComXmlWriter.Gerar_det_imposto_ICMS(aDet: Integer): TACBrXmlNode;
       cst41: result := '40';
       cst51: result := '51';
       cst90: result := '90';
+      cstICMSPrevisto: Result := 'IP';
     else
       Result := 'SN';
     end;
@@ -922,9 +970,14 @@ begin
     if sCST = 'SN' then
       sCST := '90';
 
-    Result := FDocument.CreateElement('ICMS' + sTagTemp);
+    if sTagTemp <> 'IP' then
+    begin
+      Result := FDocument.CreateElement('ICMS' + sTagTemp);
 
-    Result.AppendChild(AddNode(tcStr, '#174', 'CST', 2, 2, 1, sCST, DSC_CST));
+      Result.AppendChild(AddNode(tcStr, '#174', 'CST', 2, 2, 1, sCST, DSC_CST));
+    end
+    else
+      Result := FDocument.CreateElement('gICMSPrevistoPagtoAntecip');
 
     case CST of
       cst00:
@@ -1018,6 +1071,9 @@ begin
                                                              vICMS, DSC_VICMS));
         end;
 
+      cstICMSPrevisto:
+        Result.AppendChild(AddNode(tcDe2, 'N31', 'vICMSPrevisto', 01, 15, 1,
+                 vICMSPrevisto, DSC_VICMSPREVISTO));
     else
       begin
         // cstICMSSN
